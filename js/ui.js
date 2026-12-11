@@ -1,0 +1,225 @@
+'use strict';
+(function (G) {
+  const U = G.ui = {};
+  const $ = id => document.getElementById(id);
+  const esc = G.esc;
+  const SHIRTS = [0xd63c3c, 0x2f7de1, 0xf2c14e, 0x3cb371, 0xe07b39, 0x8e5bd6, 0xe85d9f, 0x2bb3b3, 0xf4f1de, 0x222222];
+  const hex = n => '#' + n.toString(16).padStart(6, '0');
+
+  U.init = function () {
+    let name = '', col = 0;
+    try { name = localStorage.getItem('wce_name') || ''; col = +(localStorage.getItem('wce_col') || 0); } catch (e) { }
+    $('nm').value = name;
+    const cols = $('cols');
+    cols.innerHTML = SHIRTS.map((c, i) => `<b data-i="${i}" style="background:${hex(c)}" class="${i === col ? 'on' : ''}" title="Colour ${i + 1}"></b>`).join('');
+    U.col = SHIRTS[col] || SHIRTS[0];
+    cols.addEventListener('click', e => { const b = e.target.closest('b'); if (!b) return; cols.querySelectorAll('b').forEach(x => x.classList.remove('on')); b.classList.add('on'); U.col = SHIRTS[+b.dataset.i]; try { localStorage.setItem('wce_col', b.dataset.i); } catch (er) { } });
+    $('bq').textContent = 'Graphics: ' + (G.quality > 0 ? 'High' : 'Low (faster)');
+    $('bq').onclick = () => { try { localStorage.setItem('wce_q', G.quality > 0 ? '0' : '1'); } catch (e) { } location.reload(); };
+    const go = mode => { G.initAudio(); const n = ($('nm').value || 'Survivor').trim().slice(0, 16) || 'Survivor'; try { localStorage.setItem('wce_name', n); } catch (e) { } G.game.start(mode, n, U.col, $('code').value); };
+    $('bsolo').onclick = () => go('solo');
+    $('bhost').onclick = () => go('host');
+    $('bjoin').onclick = () => { if (!$('code').value.trim()) { U.mstat('Type the room code your friend gave you.'); $('code').focus(); return; } go('join'); };
+    $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('bjoin').click(); });
+    // panels
+    $('gemote').innerHTML = G.chars.EMOTES.map((e, i) => `<button data-e="${i}">${esc(e[0])}${i < 9 ? `<small>Key ${i + 1} in this menu</small>` : ''}</button>`).join('');
+    $('gemote').onclick = e => { const b = e.target.closest('button'); if (!b) return; G.game.emote(+b.dataset.e); U.closePanels(); };
+    const acts = Object.entries(G.chars.ACTS).filter(([k, a]) => a.ui);
+    const keys = { kick: 'F', push: 'G', hold: 'H' };
+    $('gact').innerHTML = acts.map(([k, a]) => `<button data-a="${k}">${esc(a.n)}<small>${keys[k] ? 'Key ' + keys[k] : actHint(k)}</small></button>`).join('');
+    $('gact').onclick = e => { const b = e.target.closest('button'); if (!b) return; G.game.doAct(b.dataset.a); U.closePanels(); };
+    document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => U.closePanels());
+    $('tbi').onclick = () => U.codex('items'); $('tbe').onclick = () => U.codex('events');
+    // chat
+    const ci = $('chatin');
+    ci.addEventListener('keydown', e => {
+      e.stopPropagation();
+      if (e.key === 'Enter') { const t = ci.value.trim(); if (t) { G.game.sendChat(t); } U.chatClose(); }
+      if (e.key === 'Escape') U.chatClose();
+    });
+    ci.addEventListener('blur', () => setTimeout(() => { if (G.input.typing) U.chatClose(); }, 150));
+    // hotbar click
+    $('bar').addEventListener('pointerdown', e => { const d = e.target.closest('[data-s]'); if (d && G.player) { G.player.sel = +d.dataset.s; e.stopPropagation(); } });
+    if (G.isMobile) initTouch();
+    U.tags = new Map();
+  };
+  function actHint(k) { return { slap: 'Quick and rude', uppercut: 'Sends them up', headbutt: 'Short range', trip: 'No damage, big fall', tackle: 'Dive into someone', hug: 'Heals you both', highfive: 'Heals you both', revive: 'Get a friend back up' }[k] || ''; }
+  U.mstat = t => { $('mstat').textContent = t; };
+  U.hideMenu = () => { $('menu').hidden = true; $('hud').hidden = false; if (G.isMobile) $('touch').hidden = false; };
+  U.anyPanel = () => !$('pemote').hidden || !$('pact').hidden || !$('pcodex').hidden || G.input.typing;
+  U.closePanels = () => { ['pemote', 'pact', 'pcodex'].forEach(i => $(i).hidden = true); };
+  U.toggle = function (id) {
+    const el = $(id), was = !el.hidden; U.closePanels();
+    if (!was) { el.hidden = false; if (document.pointerLockElement) document.exitPointerLock(); if (id === 'pcodex') U.codex(U.ctab || 'items'); }
+  };
+  U.codex = function (tab) {
+    U.ctab = tab; $('tbi').classList.toggle('on', tab === 'items'); $('tbe').classList.toggle('on', tab === 'events');
+    const L = $('codexl'), found = G.game.found;
+    if (tab === 'items') {
+      $('ctitle').textContent = 'Items found: ' + found.size + ' of ' + G.items.count;
+      L.innerHTML = G.items.ITEMS.map(it => { const f = found.has(it.id); const ds = G.items.describe(it.id); return `<div class="${f ? '' : 'no'}" style="border-color:${G.items.RAR[it.rar].c}" title="${f ? esc(ds.d) : ''}"><b>${f ? esc(it.name) : 'Unknown'}</b><br>${G.items.RAR[it.rar].n}${f ? ' · ' + esc(ds.s) : ''}</div>`; }).join('');
+    } else {
+      $('ctitle').textContent = 'Chaos seen: ' + G.chaos.seen.size + ' of ' + G.chaos.total;
+      L.innerHTML = G.chaos.list.map((e, i) => { const f = G.chaos.seen.has(i); return `<div class="${f ? '' : 'no'}" style="border-color:${e.tone < 0 ? '#ff4d4d' : e.tone > 0 ? '#7be495' : '#b36bff'}"><b>#${i + 1} ${f ? esc(e.n) : 'Not seen yet'}</b><br>${f ? esc(e.d) : ''}</div>`; }).join('');
+    }
+  };
+  U.chatOpen = function () {
+    const ci = $('chatin'); ci.hidden = false; ci.value = ''; G.input.typing = true; G.input.keys = {};
+    $('chatlog').classList.add('open'); if (document.pointerLockElement) document.exitPointerLock();
+    setTimeout(() => ci.focus(), 0);
+  };
+  U.chatClose = function () { const ci = $('chatin'); ci.hidden = true; ci.blur(); G.input.typing = false; $('chatlog').classList.remove('open'); };
+  U.chat = function (name, text, color) {
+    const d = document.createElement('div');
+    d.innerHTML = `<b style="color:${esc(color || '#fff')}">${esc(name)}</b>: ${esc(text)}`;
+    const L = $('chatlog'); L.appendChild(d); while (L.children.length > 14) L.removeChild(L.firstChild);
+    setTimeout(() => d.classList.add('old'), 9000);
+  };
+  U.feed = function (text) {
+    const d = document.createElement('div'); d.textContent = text;
+    const F = $('feed'); F.appendChild(d); while (F.children.length > 6) F.removeChild(F.firstChild);
+    setTimeout(() => d.remove(), 6200);
+  };
+  U.banner = function (ev, idx) {
+    const n = $('evn'); n.textContent = ev.n; n.style.color = ev.tone < 0 ? '#ff6b5b' : ev.tone > 0 ? '#8ef0a6' : '#d0a8ff';
+    $('evd').textContent = ev.d;
+    n.classList.add('pop'); setTimeout(() => n.classList.remove('pop'), 350);
+  };
+  let hurtA = 0;
+  U.hurt = d => { hurtA = Math.min(1, hurtA + d / 40 + 0.15); };
+  let hmT = 0;
+  U.hitMark = () => { hmT = 0.12; };
+  U.room = function () {
+    const N = G.net;
+    if (N.mode === 'solo') { $('room').textContent = ''; return; }
+    const names = [G.game.name].concat([...N.info.values()].map(i => i.name));
+    $('room').innerHTML = (N.code ? 'Room ' + esc(N.code) + '<br>' : '') + esc(names.length + ' playing: ' + names.join(', '));
+  };
+  U.death = function (show, txt) { $('death').hidden = !show; if (txt) $('dtxt').textContent = txt; };
+
+  // ---------- per-frame HUD ----------
+  let barSig = '', miniT = 0, lastHp = -1;
+  U.update = function (dt) {
+    const p = G.player; if (!p) return;
+    hurtA = Math.max(0, hurtA - dt * 1.2); $('dmg').style.opacity = (hurtA + (p.hp < 30 && !p.dead ? 0.25 + Math.sin(G.time * 5) * 0.1 : 0)).toFixed(2);
+    $('flashov').style.opacity = Math.min(1, G.fx.flashA).toFixed(2);
+    hmT -= dt; $('cross').classList.toggle('hit', hmT > 0);
+    const hp = Math.max(0, Math.round(p.hp));
+    if (hp !== lastHp) { lastHp = hp; $('hpf').style.width = (hp / p.maxHp * 100) + '%'; $('hpt').textContent = hp; }
+    const st = [];
+    const S = p.st;
+    if (S.burn > 0) st.push('Burning'); if (S.frozen > 0) st.push('Frozen'); if (S.poison > 0) st.push('Poisoned'); if (S.glue > 0) st.push('Stuck');
+    if (S.shield > 0) st.push('Shielded ' + Math.ceil(S.shield)); if (S.invis > 0) st.push('Invisible ' + Math.ceil(S.invis)); if (S.grow > 0) st.push('Giant ' + Math.ceil(S.grow)); if (S.shrink > 0) st.push('Tiny');
+    if (G.mods.god) st.push('Invincible'); if (p.heldBy) st.push('Grabbed, mash jump'); if (G.mods.acid > 0 && !G.world.covered(p.pts[0])) st.push('Acid rain, get under a roof');
+    if (G.mods.lava > 0.3 && p.onGround && p.pos.y < 0.15) st.push('Lava, get off the ground');
+    $('status').textContent = st.join(' · ');
+    $('score').textContent = 'Score ' + G.game.score + ' · Items found ' + G.game.found.size + '/' + G.items.count + ' · Chaos seen ' + G.chaos.seen.size + '/' + G.chaos.total;
+    // banner timer
+    const t = Math.max(0, G.chaos.timer);
+    $('evt').style.width = (100 - t / G.chaos.period * 100) + '%';
+    $('evx').textContent = 'Next chaos in ' + Math.ceil(t) + 's';
+    // hotbar
+    const sig = p.inv.map(s => s.id + ':' + s.ammo + ':' + (s.rl > 0 ? 1 : 0) + ':' + Math.round(s.fuel * 10)).join(',') + '|' + p.sel;
+    if (sig !== barSig) {
+      barSig = sig;
+      $('bar').innerHTML = p.inv.map((s, i) => {
+        const it = G.items.ITEMS[s.id], rc = G.items.RAR[it.rar].c;
+        const am = s.rl > 0 ? 'Reloading' : it.b.g === 'jetpack' ? Math.round(s.fuel * 100) + '%' : it.ammo ? s.ammo + (it.b.c === 'g' ? '/' + it.ammo : ' left') : '';
+        return `<div data-s="${i}" class="${i === p.sel ? 'on' : ''}"><em>${i + 1}</em><b>${esc(it.name)}</b><span style="font-size:10px;color:#cbbfb3">${am}</span><i style="background:${rc}"></i></div>`;
+      }).join('');
+      const cur = p.inv[p.sel];
+      if (cur) { const it = G.items.ITEMS[cur.id]; $('iname').innerHTML = `<span style="color:${G.items.RAR[it.rar].c}">${esc(it.name)}</span>`; }
+      else $('iname').textContent = p.inv.length ? '' : 'Empty hands. Explore buildings for loot.';
+    }
+    // prompt
+    const pk = G.game.nearPk;
+    const pr = $('prompt');
+    if (pk && !p.dead) {
+      const it = G.items.ITEMS[pk.item], ds = G.items.describe(pk.item);
+      pr.hidden = false;
+      pr.innerHTML = `${G.isMobile ? 'Tap USE' : 'Press E'} to pick up <span style="color:${G.items.RAR[it.rar].c}">${esc(it.name)}</span><small>${G.items.RAR[it.rar].n} · ${esc(ds.s)}<br>${esc(ds.d)}</small>`;
+    } else pr.hidden = true;
+    // minimap
+    miniT -= dt; if (miniT <= 0) { miniT = 0.12; drawMini(); }
+    tags();
+  };
+  function drawMini() {
+    const cv = $('mini'), g = cv.getContext('2d'), p = G.player, W = 300, R = 80, s = W / 2 / R;
+    g.clearRect(0, 0, W, W);
+    g.save(); g.beginPath(); g.arc(150, 150, 148, 0, 6.283); g.clip();
+    g.fillStyle = 'rgba(20,20,24,0.55)'; g.fillRect(0, 0, W, W);
+    g.translate(150, 150); g.rotate(G.game.camYaw + Math.PI); g.scale(s, s); g.translate(-p.pos.x, -p.pos.z);
+    // roads hint
+    g.fillStyle = 'rgba(70,70,76,0.7)';
+    for (const b of G.world.buildings) {
+      if (Math.abs(b.x - p.pos.x) > R + 20 || Math.abs(b.z - p.pos.z) > R + 20) continue;
+      g.fillStyle = b.alive ? (b.hp < b.maxHp * 0.5 ? 'rgba(180,110,80,0.85)' : 'rgba(150,146,138,0.85)') : 'rgba(110,40,40,0.6)';
+      g.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d);
+    }
+    for (const pk of G.world.pickups) { if (!pk.act || Math.abs(pk.p.x - p.pos.x) > R || Math.abs(pk.p.z - p.pos.z) > R) continue; g.fillStyle = G.items.RAR[G.items.ITEMS[pk.item].rar].c; g.fillRect(pk.p.x - 0.8, pk.p.z - 0.8, 1.6, 1.6); }
+    for (const c of G.chars.list) {
+      if (c === p || c.removed || c.dead) continue;
+      if (Math.abs(c.pos.x - p.pos.x) > R || Math.abs(c.pos.z - p.pos.z) > R) continue;
+      if (c.st.invis > 0 && c.kind === 'remote') continue;
+      g.fillStyle = c.team === 'enemy' ? '#ff3b30' : c.team === 'ally' ? '#7be495' : c.kind === 'remote' ? '#' + c.col[1].getHexString() : 'rgba(255,255,255,0.5)';
+      g.beginPath(); g.arc(c.pos.x, c.pos.z, c.kind === 'remote' ? 2.6 : c.type === 'titan' ? 4 : 1.6, 0, 6.283); g.fill();
+      if (c.kind === 'remote') { g.strokeStyle = '#fff'; g.lineWidth = 0.6; g.stroke(); }
+    }
+    g.restore();
+    g.fillStyle = '#fff'; g.beginPath(); g.moveTo(150, 140); g.lineTo(157, 158); g.lineTo(150, 154); g.lineTo(143, 158); g.closePath(); g.fill();
+  }
+  const tp = new THREE.Vector3();
+  function tags() {
+    const seen = new Set();
+    for (const c of G.chars.list) {
+      if (c.kind !== 'remote' || c.removed) continue;
+      seen.add(c.id);
+      let el = U.tags.get(c.id);
+      if (!el) { el = document.createElement('div'); el.style.cssText = 'position:absolute;transform:translate(-50%,-100%);font:600 12px Inter;text-shadow:0 1px 3px #000;white-space:nowrap;pointer-events:none;text-align:center'; $('hud').appendChild(el); U.tags.set(c.id, el); }
+      tp.copy(c.pts[0]); tp.y += 0.45 * c.scale; tp.project(G.camera);
+      const vis = tp.z < 1 && Math.abs(tp.x) < 1.1 && Math.abs(tp.y) < 1.1 && !(c.st.invis > 0) && c.pts[0].distanceTo(G.camera.position) < 120;
+      el.style.display = vis ? 'block' : 'none';
+      if (vis) { el.style.left = ((tp.x + 1) / 2 * innerWidth) + 'px'; el.style.top = ((1 - tp.y) / 2 * innerHeight) + 'px'; const h = c.hp == null ? 100 : c.hp; el.innerHTML = `<span style="color:#${c.col[1].getHexString()}">${esc(c.name)}</span><div style="height:3px;width:44px;margin:2px auto 0;background:rgba(0,0,0,.5)"><div style="height:3px;width:${Math.max(0, h)}%;background:${h > 30 ? '#7be495' : '#ff4d4d'}"></div></div>`; }
+    }
+    for (const [id, el] of U.tags) if (!seen.has(id)) { el.remove(); U.tags.delete(id); }
+  }
+
+  // ---------- touch ----------
+  function initTouch() {
+    const I = G.input, joy = $('joy'), knob = joy.querySelector('i');
+    let jId = null, jx = 0, jy = 0, lId = null, lx = 0, ly = 0;
+    const cv = $('c');
+    const onStart = e => {
+      for (const t of e.changedTouches) {
+        if (t.target.closest && (t.target.closest('.btn') || t.target.closest('#bar') || t.target.closest('.pan') || t.target.closest('#chatin'))) continue;
+        if (t.clientX < innerWidth * 0.42 && jId === null) { jId = t.identifier; jx = t.clientX; jy = t.clientY; joy.style.display = 'block'; joy.style.left = (jx - 60) + 'px'; joy.style.top = (jy - 60) + 'px'; knob.style.transform = ''; }
+        else if (lId === null) { lId = t.identifier; lx = t.clientX; ly = t.clientY; }
+      }
+    };
+    const onMove = e => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === jId) { let dx = t.clientX - jx, dy = t.clientY - jy; const d = Math.hypot(dx, dy), m = 50; if (d > m) { dx *= m / d; dy *= m / d; } I.joy.x = dx / m; I.joy.y = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; }
+        if (t.identifier === lId) { I.mdx += (t.clientX - lx) * 2.2; I.mdy += (t.clientY - ly) * 2.2; lx = t.clientX; ly = t.clientY; }
+      }
+      if (e.cancelable) e.preventDefault();
+    };
+    const onEnd = e => {
+      for (const t of e.changedTouches) {
+        if (t.identifier === jId) { jId = null; I.joy.x = 0; I.joy.y = 0; joy.style.display = 'none'; }
+        if (t.identifier === lId) lId = null;
+      }
+    };
+    document.addEventListener('touchstart', onStart, { passive: true });
+    document.addEventListener('touchmove', onMove, { passive: false });
+    document.addEventListener('touchend', onEnd); document.addEventListener('touchcancel', onEnd);
+    const hold = (id, down, up) => { const el = $(id); el.addEventListener('touchstart', e => { e.preventDefault(); el.classList.add('down'); G.initAudio(); down(); }, { passive: false }); const u = e => { el.classList.remove('down'); up && up(); }; el.addEventListener('touchend', u); el.addEventListener('touchcancel', u); };
+    hold('tfire', () => { I.fire = true; I.fireJust = true; }, () => { I.fire = false; });
+    hold('tjump', () => { I.tJump = true; I.tJumpJust = true; }, () => { I.tJump = false; });
+    hold('tuse', () => I.pressed.add('KeyE'));
+    document.querySelectorAll('#trow .btn').forEach(b => b.addEventListener('touchstart', e => {
+      e.preventDefault(); const k = b.dataset.k;
+      if (k === 'kick' || k === 'push' || k === 'hold') G.game.doAct(k);
+      else if (k === 'acts') U.toggle('pact'); else if (k === 'emotes') U.toggle('pemote'); else if (k === 'codex') U.toggle('pcodex'); else if (k === 'chat') U.chatOpen();
+    }, { passive: false }));
+  }
+})(window.G);

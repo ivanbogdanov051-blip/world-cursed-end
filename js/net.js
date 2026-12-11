@@ -1,0 +1,166 @@
+'use strict';
+(function (G) {
+  const V = THREE.Vector3;
+  const N = G.net = { mode: 'solo', peer: null, conns: new Map(), hostConn: null, myId: 'local', info: new Map(), sendT: 0, code: '' };
+  const PREFIX = 'wcend-v1-';
+  N.isAuthority = () => N.mode !== 'client';
+  N.online = () => N.mode !== 'solo';
+  N.myInfo = () => { const p = G.player; return { name: G.game.name, col: p ? [p.col[0].getHex(), p.col[1].getHex(), p.col[2].getHex(), p.col[4].getHex()] : G.game.colors }; };
+  const code5 = () => { const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; let s = ''; for (let i = 0; i < 5; i++) s += A[Math.floor(Math.random() * A.length)]; return s; };
+
+  N.host = function (cb, tries) {
+    if (typeof Peer === 'undefined') return cb('Multiplayer library did not load. Check your connection.');
+    const code = code5();
+    const peer = new Peer(PREFIX + code, { debug: 0 });
+    N.peer = peer;
+    peer.on('open', id => { N.mode = 'host'; N.myId = id; N.code = code; cb(null, code); });
+    peer.on('connection', conn => {
+      conn.on('open', () => { N.conns.set(conn.peer, conn); safeSend(conn, welcome()); });
+      conn.on('data', d => onData(d, conn.peer));
+      conn.on('close', () => drop(conn.peer));
+      conn.on('error', () => drop(conn.peer));
+    });
+    peer.on('error', err => {
+      if (err.type === 'unavailable-id' && (tries || 0) < 3) { peer.destroy(); N.host(cb, (tries || 0) + 1); return; }
+      if (N.mode !== 'host') cb(err.type || String(err)); else G.ui.feed('Network: ' + (err.type || err));
+    });
+    peer.on('disconnected', () => { try { peer.reconnect(); } catch (e) { } });
+  };
+  N.join = function (code, cb) {
+    if (typeof Peer === 'undefined') return cb('Multiplayer library did not load. Check your connection.');
+    code = code.trim().toUpperCase();
+    let done = false;
+    const fail = m => { if (done) return; done = true; try { N.peer && N.peer.destroy(); } catch (e) { } N.mode = 'solo'; cb(m); };
+    const to = setTimeout(() => fail('Could not reach room ' + code + '. Check the code and that the host is still playing.'), 15000);
+    const peer = new Peer(undefined, { debug: 0 });
+    N.peer = peer;
+    peer.on('open', id => {
+      N.myId = id;
+      const conn = N.hostConn = peer.connect(PREFIX + code, { reliable: true });
+      conn.on('open', () => { N.code = code; });
+      conn.on('data', d => {
+        if (d.t === 'welcome' && !done) { done = true; clearTimeout(to); N.mode = 'client'; N.hostId = conn.peer; cb(null, d); return; }
+        onData(d, conn.peer);
+      });
+      conn.on('close', () => { if (N.mode === 'client') { G.ui.feed('Host left the game. You are now playing solo.'); N.mode = 'solo'; for (const c of G.chars.list.filter(c => c.kind === 'remote')) G.chars.remove(c); G.ui.room(); } });
+    });
+    peer.on('error', err => fail(err.type === 'peer-unavailable' ? 'Room ' + code + ' was not found.' : 'Network error: ' + (err.type || err)));
+  };
+  function safeSend(conn, msg) { try { if (conn && conn.open) conn.send(msg); } catch (e) { } }
+  function welcome() {
+    const players = [{ id: N.myId, ...N.myInfo() }];
+    for (const [id, inf] of N.info) players.push({ id, ...inf });
+    const cur = G.chaos.cur;
+    return { t: 'welcome', seed: G.world.seed, bd: G.world.buildings.filter(b => !b.alive).map(b => b.id), players, timer: G.chaos.timer, ch: cur ? { i: cur.idx, t: cur.t } : null };
+  }
+  N.send = function (msg) {
+    if (N.mode === 'solo') return;
+    msg.f = N.myId;
+    if (N.mode === 'host') {
+      if (msg.to) { const c = N.conns.get(msg.to); safeSend(c, msg); return; }
+      for (const c of N.conns.values()) safeSend(c, msg);
+    } else safeSend(N.hostConn, msg);
+  };
+  function drop(id) {
+    if (!N.conns.has(id) && !N.info.has(id)) return;
+    N.conns.delete(id);
+    const inf = N.info.get(id); N.info.delete(id);
+    const c = G.chars.byId.get(id); if (c) G.chars.remove(c);
+    if (inf) G.ui.feed(inf.name + ' left');
+    if (N.mode === 'host') for (const cn of N.conns.values()) safeSend(cn, { t: 'leave', id, f: N.myId });
+    G.ui.room();
+  }
+  N.addRemote = function (id, inf) {
+    if (id === N.myId) return;
+    N.info.set(id, { name: inf.name, col: inf.col });
+    let c = G.chars.byId.get(id);
+    if (!c) {
+      c = G.chars.create({ id, kind: 'remote', team: 'player', name: inf.name, pos: G.world.randomStreet(), colors: { skin: inf.col[0], shirt: inf.col[1], pants: inf.col[2], hair: inf.col[3], eye: 0x101010 } });
+      c.held = null;
+    }
+    c.name = inf.name;
+    G.ui.room();
+    return c;
+  };
+  N.applyWelcome = function (w) {
+    for (const p of w.players) N.addRemote(p.id, p);
+    for (const id of w.bd) { const b = G.world.buildings[id]; if (b) G.world.destroyBuilding(b, null, true); }
+    G.chaos.timer = w.timer;
+    N.send({ t: 'hi', ...N.myInfo() });
+  };
+
+  function onData(m, from) {
+    if (!m || typeof m !== 'object' || typeof m.t !== 'string') return;
+    if (N.mode === 'host') {
+      m.f = from;
+      if (m.to && m.to !== N.myId) { safeSend(N.conns.get(m.to), m); return; }
+      if (!m.to) for (const [id, c] of N.conns) if (id !== from) safeSend(c, m);
+    }
+    handle(m);
+  }
+  function handle(m) {
+    const src = G.chars.byId.get(m.f);
+    switch (m.t) {
+      case 'hi': {
+        const inf = { name: String(m.name || 'Player').slice(0, 16), col: Array.isArray(m.col) ? m.col.slice(0, 4).map(x => x | 0) : [0xe0ac8a, 0xd63c3c, 0x333333, 0x222222] };
+        const isNew = !N.info.has(m.f);
+        N.addRemote(m.f, inf);
+        if (isNew) G.ui.feed(inf.name + ' joined');
+        if (N.mode === 'host') for (const [id, c] of N.conns) if (id !== m.f) safeSend(c, { t: 'join', id: m.f, ...inf, f: N.myId });
+        break;
+      }
+      case 'join': if (m.id !== N.myId) { const isNew = !N.info.has(m.id); N.addRemote(m.id, { name: String(m.name || 'Player').slice(0, 16), col: m.col || [0xe0ac8a, 0xd63c3c, 0x333333, 0x222222] }); if (isNew) G.ui.feed((m.name || 'Player') + ' joined'); } break;
+      case 'leave': drop(m.id); break;
+      case 'st': if (src) { src.net = m; src.netT = G.time; } break;
+      case 'chat': if (typeof m.m === 'string') { const n = N.info.get(m.f); G.ui.chat(n ? n.name : 'Player', m.m.slice(0, 160), src ? '#' + src.col[1].getHexString() : '#ccc'); G.sfx('chat', null, 0.6); } break;
+      case 'use': if (src && Array.isArray(m.o) && Array.isArray(m.d)) G.items.remoteUse(src, m); break;
+      case 'c4': if (src) G.items.detonateC4(src); break;
+      case 'hit': if (m.to === N.myId && src && G.player && !G.player.dead) { const y = src.yaw; if (typeof m.yaw === 'number') src.yaw = m.yaw; G.chars.applyAct(m.k, src, G.player); src.yaw = y; } break;
+      case 'grab': if (m.to === N.myId && src && G.player && !G.player.dead) { G.player.heldBy = src; G.chars.ragdoll(G.player, 1e9); G.ui.feed((src.name || 'Someone') + ' grabbed you. Mash jump to break free.'); } break;
+      case 'throw': if (m.to === N.myId && G.player && G.player.heldBy === src) { const p = G.player; p.heldBy = null; p.ragMin = 1.2; p.ragT = 0; if (Array.isArray(m.v)) for (const v of p.pv) v.set(+m.v[0] || 0, +m.v[1] || 0, +m.v[2] || 0); } break;
+      case 'chaos': if (N.mode === 'client') { G.chaos.trigger(m.i | 0, m.s | 0); G.chaos.timer = G.chaos.period; } break;
+      case 'bd': { const b = G.world.buildings[m.b | 0]; if (b && b.alive) G.world.destroyBuilding(b, null, true); break; }
+      case 'kill': { const a = N.info.get(m.k), v = N.info.get(m.f); const an = m.k === N.myId ? G.game.name : a ? a.name : 'The city', vn = v ? v.name : 'Someone'; G.ui.feed(an + ' wrecked ' + vn); if (m.k === N.myId) G.game.addScore(5); break; }
+    }
+  }
+
+  // ---------- state sync ----------
+  const r2 = x => Math.round(x * 100) / 100;
+  N.update = function (dt) {
+    if (N.mode === 'solo' || !G.player) return;
+    N.sendT -= dt;
+    if (N.sendT > 0) return;
+    N.sendT = 1 / 15;
+    const p = G.player;
+    const m = { t: 'st', p: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], y: r2(p.yaw), pi: r2(p.pitch), sp: r2(p.anim.spd), g: p.onGround ? 1 : 0, e: p.emote, et: r2(G.time - p.emoteT), a: p.act ? p.act.k : '', at: p.act ? r2(p.act.t) : 0, h: p.held, sc: r2(p.scale), hp: Math.round(p.hp), iv: p.st.invis > 0 ? 1 : 0, sh: p.st.shield > 0 ? 1 : 0, d: p.dead ? 1 : 0, ho: p.hold ? p.hold.id : 0 };
+    if (p.rag) { const a = []; for (const q of p.pts) a.push(r2(q.x), r2(q.y), r2(q.z)); m.r = a; }
+    N.send(m);
+  };
+  const tv = new V();
+  N.updateRemote = function (c, dt) {
+    const s = c.net; if (!s) { G.chars.placePose(c, dt); return; }
+    const k = 1 - Math.exp(-14 * dt);
+    c.hp = s.hp; c.dead = !!s.d; c.held = s.h == null ? null : s.h;
+    c.st.invis = s.iv ? 1 : 0; c.st.shield = s.sh ? 1 : 0;
+    c.scale = G.damp(c.scale, s.sc || 1, 6, dt);
+    if (Array.isArray(s.r) && s.r.length === 45) {
+      if (!c.rag) { c.rag = true; }
+      for (let i = 0; i < 15; i++) c.pts[i].lerp(tv.set(s.r[i * 3], s.r[i * 3 + 1], s.r[i * 3 + 2]), k);
+      c.pos.set(c.pts[2].x, Math.max(0, c.pts[2].y - 0.9), c.pts[2].z);
+      return;
+    }
+    if (c.rag) { c.rag = false; c.blend = 1; for (let i = 0; i < 15; i++) c.from[i].copy(c.pts[i]); }
+    const tp = tv.set(s.p[0], s.p[1], s.p[2]);
+    if (c.pos.distanceToSquared(tp) > 100) c.pos.copy(tp); else c.pos.lerp(tp, k);
+    let dy = s.y - c.yaw; while (dy > Math.PI) dy -= 6.283; while (dy < -Math.PI) dy += 6.283; c.yaw += dy * k;
+    c.pitch = s.pi || 0; c.anim.spd = s.sp || 0; c.onGround = !!s.g; c.air = s.g ? 0 : c.air + dt;
+    c.anim.phase += dt * c.anim.spd * 2.3 / Math.max(0.5, c.scale);
+    if (s.e >= 0) { if (c.emote !== s.e) { c.emote = s.e; c.emoteT = G.time - (s.et || 0); } } else c.emote = -1;
+    c.act = s.a && G.chars.ACTS[s.a] ? { k: s.a, t: Math.min(s.at + (G.time - (c.netT || G.time)), G.chars.ACTS[s.a].d - 0.01), done: true } : null;
+    c.hold = s.ho ? (s.ho === N.myId ? G.player : G.chars.byId.get(s.ho) || null) : null;
+    c.yawOff = c.emote === 16 ? (G.time - c.emoteT) * 12 : 0;
+    if (c.blend > 0) c.blend = Math.max(0, c.blend - dt * 2.5);
+    G.chars.placePose(c, dt);
+  };
+  N.chat = function (text) { N.send({ t: 'chat', m: text }); };
+})(window.G);
