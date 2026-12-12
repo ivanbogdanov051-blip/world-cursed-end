@@ -119,7 +119,8 @@
       case 'wx': if (N.mode === 'client') G.life.setWeather(m.k); break;
       case 'cx': if (Array.isArray(m.p)) { if (src) { src.carNet = null; if (src.net) src.net.v = null; } if (m.pid >= 0) for (const o of G.phys.bodies) if (o.kind === 'car' && o.pid === m.pid && !o.pilot) o.dead = true; const b = G.phys.addCar(new V(+m.p[0] || 0, Math.max(0.75, +m.p[1] || 0), +m.p[2] || 0), +m.y || 0, m.c | 0); G.phys.pid--; b.pid = typeof m.pid === 'number' ? m.pid : -1; b.ty = m.ty ? 1 : 0; b.liv = m.lv | 0; b.sleep = 0; if (m.bu) { b.burnt = true; b.hp = 1e9; } else b.hp = G.clamp(+m.hp || 160, 1, 160); } break;
       case 'c4': if (src) G.items.detonateC4(src); break;
-      case 'hit': if (m.to === N.myId && src && G.player && !G.player.dead) { const y = src.yaw; if (typeof m.yaw === 'number') src.yaw = m.yaw; G.chars.applyAct(m.k, src, G.player); src.yaw = y; } break;
+      case 'hit': if (m.to === N.myId && src && G.player && !G.player.dead) { const y = src.yaw; if (typeof m.yaw === 'number') src.yaw = m.yaw; G.chars.applyAct(m.k, src, G.player, m.pw); src.yaw = y; } break;
+      case 'ia': if (m.to === N.myId && src && G.player && !G.input.fire && G.player.pos.distanceTo(src.pos) < 8 && G.chars.ACTS[m.k]) G.chars.joinAct(G.player, m.k, src); break; // a friend wants a hug or a high five
       case 'grab': if (m.to === N.myId && src && G.player && !G.player.dead) { G.player.heldBy = src; G.chars.ragdoll(G.player, 1e9); G.ui.feed((src.name || 'Someone') + ' grabbed you. Mash jump to break free.'); } break;
       case 'throw': if (m.to === N.myId && G.player && G.player.heldBy === src) { const p = G.player; p.heldBy = null; p.ragMin = 1.2; p.ragT = 0; if (Array.isArray(m.v)) for (const v of p.pv) v.set(+m.v[0] || 0, +m.v[1] || 0, +m.v[2] || 0); } break;
       case 'chaos': if (N.mode === 'client') { G.chaos.trigger(m.i | 0, m.s | 0); G.chaos.timer = G.chaos.period; } break;
@@ -139,7 +140,7 @@
     if (N.sendT > 0) return;
     N.sendT = 1 / 15;
     const p = G.player;
-    const m = { t: 'st', p: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], y: r2(p.yaw), pi: r2(p.pitch), sp: r2(p.anim.spd), g: p.onGround ? 1 : 0, vy: r2(p.vel.y), e: p.emote, et: r2(G.time - p.emoteT), a: p.act ? p.act.k : '', at: p.act ? r2(p.act.t) : 0, h: p.held, sc: r2(p.scale), hp: Math.round(p.hp), iv: p.st.invis > 0 ? 1 : 0, sh: p.st.shield > 0 ? 1 : 0, d: p.dead ? 1 : 0, ho: p.hold ? p.hold.id : 0, cl: p.climb ? 1 : 0 };
+    const m = { t: 'st', p: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], y: r2(p.yaw), pi: r2(p.pitch), sp: r2(p.anim.spd), g: p.onGround ? 1 : 0, vy: r2(p.vel.y), e: p.emote, et: r2(G.time - p.emoteT), a: p.act ? p.act.k : '', as: p.act && p.act.side ? 1 : 0, ab: p.act && p.act.to ? p.act.to.id : 0, at: p.act ? r2(p.act.t) : 0, h: p.held, sc: r2(p.scale), hp: Math.round(p.hp), iv: p.st.invis > 0 ? 1 : 0, sh: p.st.shield > 0 ? 1 : 0, d: p.dead ? 1 : 0, ho: p.hold ? p.hold.id : 0, cl: p.climb ? 1 : 0 };
     if (p.car) { const b = p.car; m.p = [r2(b.pos.x), r2(b.pos.y), r2(b.pos.z)]; m.v = { q: [b.q.x, b.q.y, b.q.z, b.q.w].map(x => Math.round(x * 1000) / 1000), c: b.color.getHex(), ty: b.ty, lv: b.liv, d: r2(G.clamp(1 - b.hp / 160, 0, 1)), b: b.brake ? 1 : 0, s: r2(b.steer || 0), vf: r2(b.vf || 0), pid: b.pid }; }
     if (p.rag) { const a = []; for (const q of p.pts) a.push(r2(q.x), r2(q.y), r2(q.z)); m.r = a; }
     N.send(m);
@@ -168,10 +169,9 @@
     let dy = s.y - c.yaw; while (dy > Math.PI) dy -= 6.283; while (dy < -Math.PI) dy += 6.283; c.yaw += dy * k;
     c.climb = s.cl ? REMOTE_LADDER : null; c.pitch = s.pi || 0; c.anim.spd = s.sp || 0; c.onGround = !!s.g; c.air = s.g ? 0 : c.air + dt;
     c.anim.phase += dt * G.chars.stride(c.anim.spd / Math.max(0.5, c.scale));
-    if (s.e >= 0) { if (c.emote !== s.e) { c.emote = s.e; c.emoteT = G.time - (s.et || 0); } } else c.emote = -1;
-    c.act = s.a && G.chars.ACTS[s.a] ? { k: s.a, t: Math.min(s.at + (G.time - (c.netT || G.time)), G.chars.ACTS[s.a].d - 0.01), done: true } : null;
+    if (s.e >= 0) { const eT = (c.netT || G.time) - (s.et || 0); if (c.emote !== s.e || Math.abs(c.emoteT - eT) > 0.6) { const nw = c.emote !== s.e; c.emote = s.e; c.emoteT = eT; if (nw && G.chars.EMOTES[s.e]) G.chars.social(c, s.e); } } else c.emote = -1;
+    c.act = s.a && G.chars.ACTS[s.a] ? { k: s.a, t: Math.min(s.at + (G.time - (c.netT || G.time)), G.chars.ACTS[s.a].d - 0.01), done: true, side: s.as, to: s.ab ? (s.ab === N.myId ? G.player : G.chars.byId.get(s.ab) || null) : null } : null;
     c.hold = s.ho ? (s.ho === N.myId ? G.player : G.chars.byId.get(s.ho) || null) : null;
-    c.yawOff = c.emote === 16 ? (G.time - c.emoteT) * 12 : 0;
     if (c.blend > 0) c.blend = Math.max(0, c.blend - dt * 5);
     c.vel.set(Math.sin(c.yaw) * c.anim.spd, (s.vy || 0), Math.cos(c.yaw) * c.anim.spd); G.chars.feel(c, dt);
     G.chars.placePose(c, dt);

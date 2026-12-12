@@ -25,7 +25,7 @@
     $('bjoin').onclick = () => { if (!$('code').value.trim()) { U.mstat('Type the room code your friend gave you.'); $('code').focus(); return; } go('join'); };
     $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('bjoin').click(); });
     // panels
-    $('gemote').innerHTML = G.chars.EMOTES.map((e, i) => `<button data-e="${i}">${esc(e[0])}${i < 9 ? `<small>Key ${i + 1} in this menu</small>` : ''}</button>`).join('');
+    $('gemote').innerHTML = G.chars.EMOTES.map((e, i) => `<button data-e="${i}">${esc(e[0])}<small>${i < 9 ? `Key ${i + 1} in this menu` : e[2].dance ? 'Dance' : e[2].loop ? 'Until you move' : 'Gesture'}</small></button>`).join('');
     $('gemote').onclick = e => { const b = e.target.closest('button'); if (!b) return; G.game.emote(+b.dataset.e); U.closePanels(); };
     const acts = Object.entries(G.chars.ACTS).filter(([k, a]) => a.ui);
     const keys = { kick: 'F', push: 'G', hold: 'H' };
@@ -46,7 +46,7 @@
     if (G.isMobile) initTouch();
     U.tags = new Map();
   };
-  function actHint(k) { return { slap: 'Quick and rude', uppercut: 'Sends them up', headbutt: 'Short range', trip: 'No damage, big fall', tackle: 'Dive into someone', hug: 'Heals you both', highfive: 'Heals you both', revive: 'Get a friend back up' }[k] || ''; }
+  function actHint(k) { return { slap: 'Quick and rude', uppercut: 'Sends them up', headbutt: 'Short range', trip: 'No damage, big fall', tackle: 'Dive into someone', hug: 'Heals you both', highfive: 'Heals you both', fist: 'Heals you both', shake: 'Heals you both', spinkick: 'Hits everyone around you', slam: 'Throws them behind you', scare: 'Makes people run', revive: 'Get a friend back up' }[k] || ''; }
   U.mstat = t => { $('mstat').textContent = t; };
   U.hideMenu = () => { $('menu').hidden = true; $('hud').hidden = false; if (G.isMobile) $('touch').hidden = false; };
   U.anyPanel = () => !$('pemote').hidden || !$('pact').hidden || !$('pcodex').hidden || G.input.typing;

@@ -85,7 +85,7 @@
     G.ui.death(false);
     G.fx.sparkle(p.pts[1], 1, 0xffffff, 20);
   }
-  Gm.emote = i => { if (G.player && !G.player.dead) G.chars.startEmote(G.player, i); };
+  Gm.emote = i => { if (G.player && !G.player.dead) { const p = G.player; if (p.emote === i) p.emote = -1; else G.chars.startEmote(p, i); } }; // pick the same one again to stop
   Gm.doAct = k => { const p = G.player; if (!p || p.dead || p.rag || p.climb) return; p.yaw = Gm.camYaw; G.chars.act(p, k); };
   Gm.toggleView = () => { Gm.fp = !Gm.fp; try { localStorage.setItem('wce_fp', Gm.fp ? '1' : '0'); } catch (e) { } G.ui.feed(Gm.fp ? 'First person view' : 'Third person view'); };
   Gm.sendChat = t => { G.ui.chat(Gm.name, t, '#' + G.player.col[1].getHexString()); G.net.chat(t); G.sfx('chat', null, 0.5); };
@@ -143,13 +143,16 @@
     p.jumpHeld = (!busy && !!K.Space) || I.tJump;
     p.wantJump = (!busy && I.just('Space')) || I.tJumpJust;
     if (p.heldBy && p.wantJump) { p.struggle = (p.struggle || 0) + 1; if (p.struggle >= 7) { p.heldBy = null; p.struggle = 0; p.ragMin = 0.3; p.ragT = 0; G.ui.feed('You broke free'); } }
-    if (len > 0.1 && p.emote >= 0) p.emote = -1;
-    const cur = p.inv[p.sel]; p.held = cur && !p.climb ? cur.id : null;
+    // you can emote on the run; only moves that need the legs stop when you walk. Jumping or attacking ends any of them.
+    if (p.emote >= 0 && (p.wantJump || I.fireJust || I.aim || (len > 0.1 && G.chars.emoteOpt(p.emote).full))) p.emote = -1;
+    const pal = p.act && G.chars.ACTS[p.act.k].pal, mate = p.act && p.act.to && !p.act.to.removed ? p.act.to : null;
+    const cur = p.inv[p.sel]; p.held = cur && !p.climb && !pal && p.emote < 0 ? cur.id : null; // hands free
     const it = cur ? G.items.ITEMS[cur.id] : null;
-    const aiming = !!(it && (it.b.c === 'g' || it.b.g === 'grapple' || it.b.g === 'teleport' || it.b.g === 'drone')) || I.fire || I.aim || !!p.hold;
+    const aiming = p.emote < 0 && !!(it && (it.b.c === 'g' || it.b.g === 'grapple' || it.b.g === 'teleport' || it.b.g === 'drone')) || I.fire || I.aim || !!p.hold;
     if (!p.rag && !p.climb) {
-      if (aiming || p.act || (Gm.fp && p.emote < 0)) p.yaw = Gm.camYaw;
-      else if (len > 0.1 && p.emote < 0) { const ty = Math.atan2(p.wish.x, p.wish.z); let d = ty - p.yaw; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; p.yaw += d * Math.min(1, dt * 12); }
+      if (mate) { if (!pal) p.yaw = Math.atan2(mate.pos.x - p.pos.x, mate.pos.z - p.pos.z); /* with a partner chars.js turns us */ }
+      else if (aiming || p.act || (Gm.fp && p.emote < 0)) p.yaw = Gm.camYaw;
+      else if (len > 0.1) { const ty = Math.atan2(p.wish.x, p.wish.z); let d = ty - p.yaw; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; p.yaw += d * Math.min(1, dt * 12); }
     }
     p.pitch = Gm.camPitch;
     // item use
@@ -158,12 +161,12 @@
       let o, d;
       if (it.b.c === 'x') { o = _v.copy(G.camera.position).addScaledVector(camDir, G.camera.position.distanceTo(camT)); d = _v2.copy(camDir); }
       else { const ph = Gm.fpOn && p._vm > 0.3 ? p._fp[6] : p.pts[6]; o = _v.copy(ph); if (Gm.fpOn && aimPt.distanceTo(G.camera.position) < 1.1) o.copy(G.camera.position); /* hugging a wall: the hand could be on its far side */ d = _v2.subVectors(aimPt, o).normalize(); if (it.b.c === 'm') d.copy(camDir); }
-      G.items.use(p, cur, I.fire, I.fireJust, o, d, dt);
+      if (!pal) G.items.use(p, cur, I.fire, I.fireJust, o, d, dt);
       if (cur.ammo !== undefined) Gm.discover(cur.id);
     }
     if (!busy) {
       const pe = !document.getElementById('pemote').hidden;
-      for (let i = 1; i <= 6; i++) if (I.just('Digit' + i)) { if (pe) { Gm.emote(i - 1); G.ui.closePanels(); } else if (p.inv[i - 1]) p.sel = i - 1; }
+      for (let i = 1; i <= 9; i++) if (I.just('Digit' + i)) { if (pe) { Gm.emote(i - 1); G.ui.closePanels(); } else if (p.inv[i - 1]) p.sel = i - 1; }
       if (I.wheel && p.inv.length) p.sel = (p.sel + Math.sign(I.wheel) + p.inv.length) % p.inv.length;
       if (I.just('KeyQ') && cur) { G.world.spawnPickup(cur.id, p.pos.clone().add(new V(Math.sin(p.yaw) * 1.2, 0.6, Math.cos(p.yaw) * 1.2))); G.items.removeSlot(p, cur); }
       if (I.just('KeyR') && cur && it.b.c === 'g' && it.ammo && cur.ammo < it.ammo && cur.rl <= 0) { cur.rl = 1.3; G.sfx('reload', null, 0.6); }
@@ -215,7 +218,7 @@
     if (!I.typing) { Gm.camYaw -= I.mdx * sens; Gm.camPitch -= I.mdy * sens; }
     Gm.camPitch += Gm.recoilV; Gm.recoilV *= Math.max(0, 1 - dt * 20); if (Gm.recoilV < 1e-4) Gm.recoilV = 0;
     Gm.camPitch = G.clamp(Gm.camPitch, -1.25, 1.2);
-    const s = p.scale, car = p.car, fp = Gm.fpOn = !!Gm.fp && !p.dead;
+    const s = p.scale, car = p.car, em = p.emote >= 0 && !car ? G.chars.emoteOpt(p.emote) : null, fp = Gm.fpOn = !!Gm.fp && !p.dead && !(em && (em.full || em.dance)); // step out of your head to watch yourself dance
     if (fp && car) { const cy = G.phys.yawOf(car); if (Gm.carYaw != null) { let d = cy - Gm.carYaw; while (d > Math.PI) d -= 6.28319; while (d < -Math.PI) d += 6.28319; Gm.camYaw += d; } Gm.carYaw = cy; } else Gm.carYaw = null; // the view turns with the car
     if (car) { // the camera settles in behind the car when you are not looking around
       if (Math.abs(I.mdx) + Math.abs(I.mdy) > 1) Gm.lookT = 1.6; Gm.lookT = (Gm.lookT || 0) - dt;
