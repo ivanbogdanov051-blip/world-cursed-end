@@ -646,10 +646,10 @@
     const it = ITEMS[s.id], b = it.b;
     if (s.rl > 0) return;
     const trigger = b.auto ? held : just;
-    if (b.c === 'x' && (b.g === 'jetpack' || b.g === 'wingsuit' || b.g === 'magnet')) { if (held) { It.gadget(c, s, o, d, held, just, true, dt); if (G.net && (G.time - (s.netT || 0)) > 0.1) { s.netT = G.time; G.net.send({ t: 'use', i: s.id, o: arr(o), d: arr(d), h: 1 }); } } return; }
+    if (b.c === 'x' && (b.g === 'jetpack' || b.g === 'wingsuit' || b.g === 'magnet')) { if (held) { It.gadget(c, s, o, d, held, just, true, dt); if (G.net && (G.time - (s.netT || 0)) > 0.1) { s.netT = G.time; G.net.send({ t: 'use', i: s.id, o: arr(o), d: arr(d), h: 1, f: c.kind === 'bot' ? c.id : undefined }); } } return; }
     if (!trigger || s.cd > 0) return;
     if (b.c === 't' && b.proj === 'c4' && It.detonateC4(c) > 0) { s.cd = 0.5; G.sfx('beep', c.pos, 0.8); if (G.net) G.net.send({ t: 'c4' }); if (s.ammo <= 0) remove(c, s); return; }
-    if (b.c === 'g' && it.ammo && s.ammo <= 0 && !G.mods.infAmmo) { s.rl = 1.3; G.sfx('reload', null, 0.6); return; }
+    if (b.c === 'g' && it.ammo && s.ammo <= 0 && !G.mods.infAmmo) { s.rl = 1.3; G.sfx('reload', c === G.player ? null : c.pos, 0.6); return; }
     const rate = it.rate * (b.c === 'g' ? G.mods.fireRate : 1);
     s.cd = 1 / rate;
     const seed = (Math.random() * 1e9) | 0;
@@ -658,7 +658,7 @@
       It.fire(c, s.id, o, d, seed, true);
       if (it.ammo && !(b.c === 'g' && G.mods.infAmmo)) { s.ammo--; if (s.ammo <= 0) { if (b.c === 'g') s.rl = 1.3; else if (b.proj !== 'c4') remove(c, s); } }
     }
-    if (G.net) G.net.send({ t: 'use', i: s.id, o: arr(o), d: arr(d), s: seed });
+    if (G.net) G.net.send({ t: 'use', i: s.id, o: arr(o), d: arr(d), s: seed, f: c.kind === 'bot' ? c.id : undefined });
   };
   const arr = v => [+v.x.toFixed(2), +v.y.toFixed(2), +v.z.toFixed(2)];
   function remove(c, s) { const i = c.inv.indexOf(s); if (i >= 0) { c.inv.splice(i, 1); if (c.sel >= c.inv.length) c.sel = Math.max(0, c.inv.length - 1); } }
@@ -666,7 +666,7 @@
   It.tickSlots = function (c, dt) {
     for (const s of c.inv) {
       if (s.cd > 0) s.cd -= dt;
-      if (s.rl > 0) { s.rl -= dt; if (s.rl <= 0) { s.ammo = ITEMS[s.id].ammo; G.sfx('reload', null, 0.4); } }
+      if (s.rl > 0) { s.rl -= dt; if (s.rl <= 0) { s.ammo = ITEMS[s.id].ammo; G.sfx('reload', c === G.player ? null : c.pos, 0.4); } }
       if (ITEMS[s.id].b.g === 'jetpack' && s.fuel < 1) s.fuel = Math.min(1, s.fuel + dt * (c.onGround ? 0.3 : 0.06));
     }
     if (c.grapple) {

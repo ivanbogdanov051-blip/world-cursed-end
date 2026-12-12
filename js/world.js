@@ -370,7 +370,7 @@
   W.build = function (seed) {
     initMats(); W.clear();
     W.seed = seed; const rng = G.mulberry(seed); W.rng = rng;
-    const N = W.N = G.quality > 0 ? 8 : 6, B = W.B = 40, RD = W.RD = 10, half = W.half = N * B / 2;
+    const N = W.N = 8, B = W.B = 40, RD = W.RD = 10, half = W.half = N * B / 2;
     W.u.uHalf.value = half;
     const M = N + 8, size = M * B;
     W.groundTex.repeat.set(M, M);
@@ -432,7 +432,6 @@
         const w = Math.max(6, (c - a) - rng() * 2.2), dd = Math.max(6, (d - b2) - rng() * 2.2);
         const cx = (a + c) / 2, cz = (b2 + d) / 2;
         let floors = Math.max(1, 1 + Math.floor(Math.pow(rng(), 2.2) * 12 + (1 - dc) * rng() * 7));
-        if (G.quality === 0) floors = Math.min(floors, 9);
         const h = 4.2 + floors * 3.6;
         const ds = [cx - w / 2 - (x0 + RD), (x0 + B) - (cx + w / 2), cz - dd / 2 - (z0 + RD), (z0 + B) - (cz + dd / 2)];
         let side = 0; for (let k = 1; k < 4; k++) if (ds[k] < ds[side]) side = k;
@@ -464,9 +463,9 @@
   function tree(x, z, s, rng) {
     const L = [], h = 2.2 * s + rng();
     inst(W.trunk, x, h / 2 + 0.3, z, s, h + 0.6, s, 0xffffff, L);
-    _c.setHSL(0.19 + rng() * 0.09, 0.36 + rng() * 0.1, G.quality > 0 ? 0.26 + rng() * 0.12 : 0.13 + rng() * 0.05); const hx = _c.getHex();
-    if (G.quality > 0) { const n = 3; for (let i = 0; i < n; i++) { const a = i / n * 6.28 + rng() * 2, o = 0.55 * s; inst(W.crown, x + Math.cos(a) * o, h + (0.8 + rng() * 0.7) * s, z + Math.sin(a) * o, 1.25 * s, (1.05 + rng() * 0.3) * s, 1.25 * s, hx, L, rng() * 6); } }
-    else inst(W.crown, x, h + 1.1 * s, z, 1.6 * s, 1.5 * s + rng() * 0.6, 1.6 * s, hx, L);
+    _c.setHSL(0.19 + Math.random() * 0.09, 0.36 + Math.random() * 0.1, G.quality > 0 ? 0.26 + Math.random() * 0.12 : 0.13 + Math.random() * 0.05); const hx = _c.getHex();
+    if (G.quality > 0) { const n = 3; for (let i = 0; i < n; i++) { const a = i / n * 6.28 + Math.random() * 2, o = 0.55 * s; inst(W.crown, x + Math.cos(a) * o, h + (0.8 + Math.random() * 0.7) * s, z + Math.sin(a) * o, 1.25 * s, (1.05 + Math.random() * 0.3) * s, 1.25 * s, hx, L, Math.random() * 6); } }
+    else inst(W.crown, x, h + 1.1 * s, z, 1.6 * s, 1.5 * s + Math.random() * 0.6, 1.6 * s, hx, L);
     prop('tree', x, z, h, L, 0.22, 0x5b4030);
   }
   W.breakProp = function (p, dir) {

@@ -107,6 +107,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 #death{position:absolute;inset:0;display:grid;place-items:center;background:rgba(60,0,0,.35);text-align:center}
 #death h2{font-size:clamp(34px,7vw,56px)}
 #score{position:absolute;left:14px;top:66px;font:600 12px Inter;color:var(--dim);text-shadow:0 1px 4px #000}
+.bot{font:700 10px "Chakra Petch",Inter,sans-serif;background:var(--acc2);color:#1b0a08;border-radius:4px;padding:1px 5px;text-shadow:none;vertical-align:1px}.bot.team{background:var(--good)}
 /* panels */
 .pan{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(720px,94vw);max-height:84vh;overflow:auto;background:var(--panel);border:1px solid #5a2f2b;border-radius:16px;padding:18px;touch-action:pan-y;backdrop-filter:blur(6px)}
 .pan h3{font-size:22px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -174,14 +175,13 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 <div id="menu">
   <div class="card">
     <h1>World Cursed End</h1>
-    <p class="sub">Every 30 seconds the city gets something new, and it stacks on top of everything already happening. Loot buildings, ragdoll your friends, survive.</p>
+    <p class="sub">Every 30 seconds the city gets something new, and it stacks on top of everything already happening. Loot buildings, ragdoll your friends, survive. Everyone plays in the same city, so anyone online can join you. Players with a BOT tag are run by the game.</p>
     <label for="nm">Your name</label>
     <input id="nm" maxlength="16" placeholder="Survivor">
     <label>Your colour</label>
     <div class="pickrow"><div id="cols"><input type="color" id="colpick" title="Any colour" aria-label="Pick any colour"></div><div id="preview" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-    <div class="row" style="margin-top:18px"><button class="pri" id="bsolo">Play solo</button><button id="bhost">Host game</button></div>
-    <div class="row"><input id="code" maxlength="6" placeholder="Room code" style="text-transform:uppercase"><button id="bjoin">Join game</button></div>
-    <div class="row"><button id="bq">Graphics: High</button></div>
+    <div class="row" style="margin-top:18px"><button class="pri" id="bplay" style="flex-basis:100%">Play free for all</button></div>
+    <div class="row"><button id="bsolo">Play alone</button><button id="bq">Graphics: High</button></div>
     <div class="row" id="inst" hidden><button id="binst">Install game</button><p id="insttip" class="sub" style="margin:0;flex-basis:100%" hidden>Tap the Share button, then Add to Home Screen.</p></div>
     <div id="mstat"></div>
     <details><summary>Controls</summary>
@@ -189,6 +189,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
       <p>Ladders (yellow, also marked on the map): walk into one to grab it, <kbd>W</kbd> up, <kbd>S</kbd> down, <kbd>Space</kbd> to let go.</p>
       <p><kbd>F</kbd> kick, <kbd>G</kbd> push, <kbd>H</kbd> hold and throw, <kbd>V</kbd> all moves, <kbd>B</kbd> emotes, <kbd>T</kbd> or <kbd>Enter</kbd> chat, <kbd>I</kbd> item and disaster index, <kbd>Esc</kbd> free the mouse.</p>
       <p>In a car: <kbd>W</kbd><kbd>S</kbd> gas and brake, <kbd>A</kbd><kbd>D</kbd> steer, <kbd>Space</kbd> handbrake, click to honk, <kbd>E</kbd> get out.</p>
+      <p>Bots read the chat: team up, follow me, stay, attack Rex, truce, give me a gun, dance, hug, drive, smash a building. Use a name to pick one bot, or say everyone.</p>
       <p>On phones: left thumb moves, right thumb looks, buttons on the right.</p>
     </details>
   </div>
@@ -209,6 +210,8 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 <script src="js/chars.js"></script>
 <script src="js/emotes.js"></script>
 <script src="js/items.js"></script>
+<script src="js/bots.js"></script>
+<script src="js/botchat.js"></script>
 <script src="js/life.js"></script>
 <script src="js/chaos.js"></script>
 <script src="js/net.js"></script>

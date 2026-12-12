@@ -276,7 +276,7 @@
     _v.set(1, 0, 0).applyQuaternion(b.q).setY(0).normalize(); c.pos.copy(b.pos).addScaledVector(_v, 1.5); c.pos.y = Math.max(0, b.pos.y - 0.7); c.vel.copy(b.vel).multiplyScalar(0.5); c.onGround = false; c._pv = null;
     if (b.vel.lengthSq() > 90) G.chars.push(c, b.vel.clone().multiplyScalar(0.2).setY(3), true, 1.2); // bailing out at speed hurts
     G.sfx('door', b.pos, 0.9); G.chars.setPoseNow(c);
-    if (c === G.player && G.net) G.net.send({ t: 'cx', p: [b.pos.x, b.pos.y, b.pos.z], y: P.yawOf(b), c: b.color.getHex(), ty: b.ty, lv: b.liv, hp: b.hp, bu: b.burnt ? 1 : 0, pid: b.pid });
+    if ((c === G.player || c.kind === 'bot') && G.net) G.net.send({ f: c.id, t: 'cx', p: [b.pos.x, b.pos.y, b.pos.z], y: P.yawOf(b), c: b.color.getHex(), ty: b.ty, lv: b.liv, hp: b.hp, bu: b.burnt ? 1 : 0, pid: b.pid });
   };
   P.yawOf = b => { _w.set(0, 0, 1).applyQuaternion(b.q); return Math.atan2(_w.x, _w.z); };
   function drive(b, dt) {

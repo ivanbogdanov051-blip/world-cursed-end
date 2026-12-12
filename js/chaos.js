@@ -164,7 +164,7 @@
   // ---------- stacking ----------
   // Every event stays active after the next one arrives, so they pile up and combine.
   const LONG = 150, SHORT = { lava: 60, toxic: 60, acid: 70, gravflip: 45, god: 45, slowmo: 45, blackhole: 45, orbital: 60, invert: 40, drunk: 60, camspin: 60, fog: 75, sandstorm: 75, acidrain: 60, disco: 75, missiles: 75, freeze: 45, floaty: 50, bees: 75, tornado: 80, airstrike: 80, highgrav: 75, flood: 75, tsunami: 60, ragparty: 45, quake: 60, earthquake: 60, deepfried: 60, noir: 75, retro: 75, shockwaves: 80, blizzard: 90, ice: 75, nuke: 30, shuffle: 12, legendary: 12, rebuild: 12, swapinv: 12, popenemies: 30, shields: 20 };
-  CH.maxStack = () => G.quality > 0 ? 6 : 4;
+  CH.maxStack = () => G.quality > 0 || G.net.online() ? 6 : 4; // everyone in one city sees the same stack
   CH.reset = function () { for (const e of CH.active) end(e); CH.active.length = 0; CH.timer = 20; CH.cur = null; };
   function end(e) { for (const i of e.ev.p) { const p = P[i]; if (p.e) p.e(e, e.d[p.k]); } }
   // late: seconds the event has already been running, used when joining a game in progress

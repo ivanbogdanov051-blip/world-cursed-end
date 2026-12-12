@@ -18,7 +18,7 @@
   Gm.addScore = n => { Gm.score += n * Math.max(1, G.chaos.active.length); };
 
   function buildWorld(seed) {
-    G.chaos.reset(); G.items.clear(); G.chars.clear(); G.phys.clear(); G.life.clear();
+    G.bots.reset(); G.chaos.reset(); G.items.clear(); G.chars.clear(); G.phys.clear(); G.life.clear();
     G.world.build(seed);
     const rng = G.mulberry(seed + 7);
     for (let i = 0; i < (G.quality > 0 ? 20 : 8); i++) G.chars.spawn('civilian', G.world.randomStreet(rng));
@@ -38,21 +38,21 @@
     if (Gm.state !== 'menu' || Gm.starting) return;
     Gm.name = name; Gm.colors = [G.pick(SKINS), col, G.pick([0x2f3542, 0x3b3b3b, 0x4a3b2a, 0x1e2a3a, 0x5a5a5a]), G.pick([0x1c120c, 0x3b2414, 0x6a4a2a, 0xc9a15a, 0x111111])];
     if (mode === 'solo') { begin(); return; }
-    Gm.starting = true;
-    if (mode === 'host') {
-      G.ui.mstat('Creating a room…');
-      G.net.host((err, c) => { Gm.starting = false; if (err) { G.ui.mstat('Could not create a room: ' + err); return; } begin(); G.ui.room(); G.ui.feed('Room code ' + c + '. Share it with friends.'); G.ui.chat('Room', 'Your room code is ' + c + '. Friends open this game and press Join game with that code.', '#ffd166'); });
-    } else {
-      G.ui.mstat('Joining room ' + code.toUpperCase() + '…');
-      G.net.join(code, (err, w) => {
-        Gm.starting = false;
-        if (err) { G.ui.mstat(err); return; }
-        if (w.seed !== G.world.seed) buildWorld(w.seed);
-        begin(); G.net.applyWelcome(w); G.ui.room(); G.ui.feed('Joined room ' + G.net.code);
-      });
-    }
+    Gm.starting = true; G.ui.mstat('Finding the city…'); G.net.play();
   };
-  function begin() {
+  // Called when we reach the shared city (w describes it), or with nothing to carry on in our own copy of it
+  Gm.enterCity = function (w, offline) {
+    const playing = Gm.state === 'play'; Gm.starting = false;
+    if (w && w.seed !== G.world.seed) { // a different city: move there with everything we carry
+      const p = G.player, sc = Gm.score; G.net.info.clear(); G.player = null;
+      buildWorld(w.seed | 0); begin(playing);
+      if (p) { G.player.inv = p.inv; G.player.sel = p.sel; Gm.score = sc; G.ui.death(false); G.ui.feed('Found the others. You are in their city now.'); }
+    } else if (!playing) begin();
+    if (w) G.net.applyWelcome(w);
+    if (!playing) G.ui.feed(w ? 'You joined ' + (n => n + (n === 1 ? ' other player' : ' other players'))(w.players.filter(p => !p.bot).length) : offline ? 'No connection. Others appear as soon as you are online.' : 'Nobody else is here yet. Everyone who presses Play lands in this city.');
+    G.ui.room();
+  };
+  function begin(moved) {
     const pos = G.world.randomStreet();
     const p = G.player = G.chars.create({ id: G.net.mode === 'solo' ? 'local' : G.net.myId, kind: 'player', team: 'player', name: Gm.name, pos, hp: 100, speed: 12, colors: { skin: Gm.colors[0], shirt: Gm.colors[1], pants: Gm.colors[2], hair: Gm.colors[3], eye: 0x101010 } });
     for (const id of ['Pistol', 'Rocket Launcher', 'Remote C4', 'Sledgehammer', 'Medkit'].map(n => G.items.byName(n))) { G.items.give(p, id); Gm.discover(id); }
@@ -60,17 +60,19 @@
     Gm.camYaw = Math.random() * 6.28; p.yaw = Gm.camYaw;
     Gm.state = 'play'; G.state = 'play';
     G.chaos.timer = 20;
-    G.ui.hideMenu();
+    G.ui.hideMenu(); if (moved) return;
     G.ui.chat('Tip', G.isMobile ? 'Left thumb moves, right thumb looks. Chaos hits every 30 seconds and stacks up.' : 'Click to aim with the mouse. Chaos hits every 30 seconds and stacks up. Press I for the item index.', '#ffd166');
+    G.ui.chat('Tip', 'Players with a BOT tag read the chat. Try: team up, follow me, attack Rex, dance.', '#ffd166');
     G.ui.chat('Tip', G.isMobile ? 'Tap USE next to any car to drive it, and VIEW for first person. Rockets, C4 and cars smash through walls.' : 'Press E next to any car to drive it and C for first person. Rockets, C4, the sledgehammer and cars smash through walls.', '#ffd166');
   }
   Gm.onDeath = function (src) {
     Gm.deadT = 0;
     let who = 'the city';
-    if (src) who = src.kind === 'remote' ? src.name : src.name || ({ zombie: 'a zombie', runner: 'a sprinter', brute: 'a brute', ghost: 'a ghost', goblin: 'a goblin', titan: 'the Titan', robot: 'a robot', clone: 'your evil twin', ally: 'friendly fire', decoy: 'a decoy' }[src.type] || 'something');
+    if (src) who = src.kind === 'remote' || src.kind === 'bot' ? src.name : src.name || ({ zombie: 'a zombie', runner: 'a sprinter', brute: 'a brute', ghost: 'a ghost', goblin: 'a goblin', titan: 'the Titan', robot: 'a robot', clone: 'your evil twin', ally: 'friendly fire', decoy: 'a decoy' }[src.type] || 'something');
     G.ui.death(true, 'Wrecked by ' + who + '. Respawning…');
-    if (G.net.online()) G.net.send({ t: 'kill', k: src && src.kind === 'remote' ? src.id : '' });
-    if (src && src.kind === 'remote') G.ui.feed(src.name + ' wrecked you');
+    if (G.net.online()) G.net.send({ t: 'kill', k: src && (src.kind === 'remote' || src.kind === 'bot') ? src.id : '' });
+    if (src && (src.kind === 'remote' || src.kind === 'bot')) G.ui.feed(src.name + ' wrecked you');
+    if (src && src.kind === 'bot') G.bots.gloat(src, G.player);
   };
   function respawn() {
     const p = G.player;
@@ -89,6 +91,7 @@
   Gm.doAct = k => { const p = G.player; if (!p || p.dead || p.rag || p.climb) return; p.yaw = Gm.camYaw; G.chars.act(p, k); };
   Gm.toggleView = () => { Gm.fp = !Gm.fp; try { localStorage.setItem('wce_fp', Gm.fp ? '1' : '0'); } catch (e) { } G.ui.feed(Gm.fp ? 'First person view' : 'Third person view'); };
   Gm.sendChat = t => { G.ui.chat(Gm.name, t, '#' + G.player.col[1].getHexString()); G.net.chat(t); G.sfx('chat', null, 0.5); };
+  Gm.gift = id => { const p = G.player; if (p) G.world.spawnPickup(id, p.pos.clone().add(new V(Math.sin(p.yaw) * 1.3, 0.6, Math.cos(p.yaw) * 1.3)), 3); };
   Gm.recoil = a => { Gm.recoilV += a; };
 
   function onKey(e) {
@@ -287,6 +290,7 @@
       G.phys.update(sdt);
       G.world.update(sdt);
       G.chaos.update(dt);
+      G.bots.update(sdt);
       G.net.update(dt);
     } else {
       G.chars.update(sdt); G.phys.update(sdt); G.world.update(sdt);

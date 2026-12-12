@@ -328,6 +328,7 @@
     if (c === G.player) { G.ui.hurt(dmg); G.fx.shake(Math.min(0.35, dmg / 70)); }
     if (src === G.player && c !== G.player) G.ui.hitMark(c.hp <= 0);
     if (c.T.z && Math.random() < 0.3) G.sfx('growl', c.pts[0], 0.6, c.scale > 2 ? 0.5 : 1);
+    if (src && src !== c && dmg > 1 && G.net.isAuthority()) { if (c.kind === 'bot') G.bots.hurt(c, src, dmg); G.bots.saw(src, c); }
     if (c.hp <= 0) C.kill(c, src, opt);
   };
   C.heal = function (c, a) { if (c.dead || c.kind === 'remote') return; c.hp = Math.min(c.maxHp, c.hp + a); G.fx.sparkle(c.pts[1], 0.5, 0x7bff9a, 6); };
@@ -336,6 +337,7 @@
     c.dead = true; c.hp = 0; c.deadT = 0; C.ragdoll(c, 1e9);
     if (c.heldBy) c.heldBy = null;
     if (c === G.player) { G.game.onDeath(src); return; }
+    if (c.kind === 'bot') { G.bots.onDeath(c, src); return; }
     if (c.team === 'enemy') {
       if (src === G.player || (src && src.owner === G.player)) G.game.addScore(c.type === 'titan' ? 50 : c.type === 'brute' ? 10 : 1);
       if (Math.random() < (c.type === 'titan' ? 1 : c.type === 'brute' ? 0.7 : 0.18)) G.world.spawnPickup(G.items.randomItem(null, c.type === 'titan' ? 4 : c.type === 'brute' ? 2 : 0), c.pts[2].clone().setY(0.6));
@@ -410,13 +412,13 @@
   C.hostile = (a, b) => a !== b && !b.dead && (a.team === 'enemy' ? b.team !== 'enemy' : (b.team === 'enemy' || (a.team === 'player' && b.team === 'player') || b.team === 'decoy' && a.team !== 'player'));
 
   // ---------------- moves (attacks + interactions) ----------------
-  const you = c => c === G.player;
+  const you = c => c === G.player, own = c => c === G.player || c.kind === 'bot', from = c => c.kind === 'bot' ? c.id : undefined; // own: moves are decided on this computer
   // carrying someone turns the usual moves into finishers
   function carryMove(c, k) {
     const t = c.hold, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), s = Math.sqrt(c.scale);
     const v = k === 'kick' || k === 'spinkick' ? new V(fx * 21, 8, fz * 21) : k === 'uppercut' ? new V(fx * 3, 20, fz * 3) : new V(fx * 5, -17, fz * 5);
     C.release(c, 0, v.multiplyScalar(s)); if (k === 'push') k = 'slam'; c.act = { k, t: ACTS[k].h * 0.7, done: true }; c.emote = -1;
-    if (t.kind === 'remote') { if (you(c) && G.net) G.net.send({ t: 'hit', to: t.id, k: 'carried', yaw: c.yaw, pw: 1 }); } else C.applyAct('carried', c, t, 1);
+    if (t.kind === 'remote') { if (own(c) && G.net) G.net.send({ t: 'hit', to: t.id, k: 'carried', yaw: c.yaw, pw: 1, f: from(c) }); } else C.applyAct('carried', c, t, 1);
     if (v.y < 0) { const p = c.pos.clone().addScaledVector(v, 0.12).setY(c.pos.y + 0.1); G.fx.ring(p, 4, 0xd8c8a8, 0.4); G.fx.dust(p, 8, 1.2); G.sfx('heavy', p, 0.6, 0.7); if (you(c)) G.fx.shake(0.3); }
     return true;
   }
@@ -431,10 +433,10 @@
     if (c.st.frozen > 0) return false;
     if (k === 'hold') { C.toggleHold(c); return true; }
     if (c.hold && (k === 'kick' || k === 'push' || k === 'slam' || k === 'uppercut' || k === 'spinkick')) return carryMove(c, k);
-    if (k === 'kick' && you(c) && !c.onGround && c.air > 0.12) k = 'dropkick';
+    if (k === 'kick' && own(c) && !c.onGround && c.air > 0.12) k = 'dropkick';
     const A = ACTS[k], run = Math.hypot(c.vel.x, c.vel.z);
     c.act = { k, t: 0, done: false, cb, to: null }; c.emote = -1;
-    if (you(c) && (A.ui || k === 'dropkick')) {
+    if (own(c) && (A.ui || k === 'dropkick')) {
       // hits in quick succession build a combo, and running into it adds force
       const n = c.combo && G.time - c.combo.t < 1.5 ? c.combo.n : 0; c.act.pw = A.pal ? 1 : 1 + Math.min(run, 14) / 14 * 0.45 + Math.min(n, 3) * 0.2;
       if (A.alt) c.act.side = (c.altN = (c.altN || 0) + 1) % 2 === 0 ? 1 : 0;
@@ -442,7 +444,7 @@
       if (g) {
         const t = c.act.to = g.o, need = g.d - (A.gap || 0.9) * (c.scale + t.scale) / 2; _v.subVectors(t.pos, c.pos).setY(0).normalize(); c.yaw = Math.atan2(_v.x, _v.z);
         if (!A.pal && need > 0) c.vel.addScaledVector(_v, Math.min(26, need * (c.onGround ? 14 : 5))); // step into it
-        if (A.pal) { if (t.kind !== 'remote') C.joinAct(t, k, c); else if (G.net) G.net.send({ t: 'ia', to: t.id, k }); }
+        if (A.pal) { if (t.kind === 'bot') G.bots.invited(t, c, k); else if (t.kind !== 'remote') C.joinAct(t, k, c); else if (G.net) G.net.send({ t: 'ia', to: t.id, k, f: from(c) }); }
       } else if (!A.pal && A.gap && c.onGround) { c.vel.x += Math.sin(c.yaw) * 5; c.vel.z += Math.cos(c.yaw) * 5; }
       if (k === 'dropkick') { c.vel.x += Math.sin(c.yaw) * 5; c.vel.z += Math.cos(c.yaw) * 5; c.act.pw += 0.25; if (g) c.vel.y = G.clamp((g.o.pos.y - c.pos.y) / 0.16, -18, 2); /* dive at them */ G.sfx('swing', c.pts[6], 0.8, 0.7); }
       if (k === 'spinkick') G.sfx('swing', c.pts[6], 0.9, 0.8);
@@ -488,11 +490,11 @@
     }
     const pw = c.act.pw || 1, yaw0 = c.yaw; let ts = A.round ? frontTargets(c, A.r, false, true).slice(0, 5) : frontTargets(c, A.r, k === 'revive', false, k === 'dropkick' ? 2.6 : 0).slice(0, A.pal ? 9 : 1);
     if (A.pal) ts = ts.filter(x => x.o === c.act.to);
-    if (!ts.length) { if (A.pal && you(c)) c.act.then = 'Shrug'; return; } // left hanging
+    if (!ts.length) { if (A.pal && own(c)) c.act.then = 'Shrug'; return; } // left hanging
     for (const { o } of ts) {
       if (c.team === 'enemy' && o.team === 'enemy') continue;
       if (A.round) c.yaw = Math.atan2(o.pos.x - c.pos.x, o.pos.z - c.pos.z);
-      if (o.kind === 'remote') { if (you(c) && G.net) G.net.send({ t: 'hit', to: o.id, k, yaw: c.yaw, pw }); if (A.pal) C.applyAct(k, c, o); }
+      if (o.kind === 'remote') { if (own(c) && G.net) G.net.send({ t: 'hit', to: o.id, k, yaw: c.yaw, pw, f: from(c) }); if (A.pal) C.applyAct(k, c, o); }
       else C.applyAct(k, c, o, pw);
     }
     c.yaw = yaw0;
@@ -539,7 +541,7 @@
     const ts = frontTargets(c, 2.3, true); if (!ts.length) return; c.emote = -1;
     const t = ts[0].o; if (t.heldBy || t.hold) return;
     c.hold = t; c.holdT = 0;
-    if (t.kind === 'remote') { if (c === G.player && G.net) G.net.send({ t: 'grab', to: t.id }); }
+    if (t.kind === 'remote') { if (own(c) && G.net) G.net.send({ t: 'grab', to: t.id, f: from(c) }); }
     else { t.heldBy = c; C.ragdoll(t, 1e9); }
     G.sfx('punch', t.pts[1], 0.5, 1.5);
   };
@@ -548,7 +550,7 @@
     const fx = Math.sin(c.yaw), fz = Math.cos(c.yaw), cp = Math.cos(c.pitch || 0), sp = Math.sin(c.pitch || 0);
     const v = vel || (throwIt ? new V(fx * 15 * cp, 6 + sp * 12, fz * 15 * cp).multiplyScalar(Math.sqrt(c.scale) * (1 + Math.min(12, Math.abs(c.yv || 0)) / 12 * 0.7)).addScaledVector(c.vel, 0.5) : new V()); // swing them round or run for a longer throw
     if (throwIt) c.act = { k: 'push', t: 0.1, done: true };
-    if (t.kind === 'remote') { if (c === G.player && G.net) G.net.send({ t: 'throw', to: t.id, v: [v.x, v.y, v.z] }); }
+    if (t.kind === 'remote') { if (own(c) && G.net) G.net.send({ t: 'throw', to: t.id, v: [v.x, v.y, v.z], f: from(c) }); }
     else { t.heldBy = null; t.ragMin = 1.2; t.ragT = 0; for (const p of t.pv) p.copy(v); }
     if (throwIt) G.sfx('whoosh', c.pts[1], 0.8);
   };
@@ -568,6 +570,7 @@
   }
   const _rc = {};
   function los(c, t) { _v.copy(c.pts[0]); _v2.subVectors(t.pts[1], _v); const d = _v2.length(); _v2.divideScalar(d); return !G.world.raycast(_v, _v2, d - 0.5, _rc) || _rc.col === 'ground'; }
+  C.los = los;
   let IDLES = null;
   function think(c, dt) {
     const a = c.ai, T = c.T;
@@ -727,12 +730,13 @@
         if (c.hold) { c.holdT += dt; if (c.holdT > 8) C.release(c, 0); }
       } else {
         c.deadT += dt;
-        if (c !== G.player && c.deadT > 7) { C.remove(c); continue; }
+        if (c !== G.player && c.kind !== 'bot' && c.deadT > 7) { C.remove(c); continue; }
       }
       // scale
       let ts = c.base * (st.shrink > 0 ? 0.5 : 1) * (st.grow > 0 ? 2.1 : 1) * (c.team === 'player' ? m.playerScale : 1);
       c.scale = G.damp(c.scale, ts, 4, dt);
       if (c.kind === 'npc' && !c.dead && !c.rag) think(c, dt);
+      else if (c.kind === 'bot' && !c.dead && !c.rag) G.bots.think(c, dt);
       if (c.act) { c.act.t += dt; const A = ACTS[c.act.k]; if (!c.act.done && c.act.t >= A.h) { c.act.done = true; resolveAct(c); } if (c.act && c.act.t >= A.d) { const q = c.act; c.act = null; if (q.then) C.startEmote(c, C.emoteId(q.then)); else if (q.mate && c.team === 'neutral') C.startEmote(c, C.emoteId(A.then)); } }
       if (c.act && ACTS[c.act.k].pal && c.act.to) { // face each other and keep the right distance
         const o = c.act.to, A = ACTS[c.act.k]; if (o.removed || o.dead || (c.act.t > A.h && c.wish.lengthSq() > 0.2 && you(c))) c.act = null;
@@ -750,7 +754,7 @@
         c.pos.set(c.pts[2].x, Math.max(0, lowY - 0.1), c.pts[2].z);
         c.onGround = false;
         // players are back on their feet almost as soon as they land; everyone else lies there a while
-        const me = c === G.player, min = me ? Math.min(0.5, c.ragMin * 0.3) : c.ragMin;
+        const me = own(c), min = me ? Math.min(0.5, c.ragMin * 0.3) : c.ragMin;
         if (!c.dead && !c.heldBy) {
           let sp = 0, vy = 0; for (const p of c.pv) { sp += p.lengthSq(); vy += p.y; }
           c.restT = Math.abs(vy / NP) < 1.2 && sp / NP < 36 ? (c.restT || 0) + dt : 0; // landed, not just at the top of the arc
@@ -759,7 +763,7 @@
         if (c.heldBy && (c.heldBy.removed || c.heldBy.rag || c.heldBy.dead || (c.heldBy.kind !== 'remote' && c.heldBy.hold !== c))) { c.heldBy = null; c.ragMin = 0.8; c.ragT = 0; }
       } else {
         move(c, dt);
-        if (c.blend > 0) c.blend = Math.max(0, c.blend - dt * (c === G.player ? 5 : 2.2));
+        if (c.blend > 0) c.blend = Math.max(0, c.blend - dt * (own(c) ? 5 : 2.2));
         feel(c, dt); placePose(c, dt);
       }
     }

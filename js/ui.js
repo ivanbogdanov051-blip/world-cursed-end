@@ -19,11 +19,9 @@
     setCol(col);
     $('bq').textContent = 'Graphics: ' + (G.quality > 0 ? 'High' : 'Low (faster)');
     $('bq').onclick = () => { try { localStorage.setItem('wce_q', G.quality > 0 ? '0' : '1'); } catch (e) { } location.reload(); };
-    const go = mode => { G.initAudio(); const n = ($('nm').value || 'Survivor').trim().slice(0, 16) || 'Survivor'; try { localStorage.setItem('wce_name', n); } catch (e) { } G.game.start(mode, n, U.col, $('code').value); };
+    const go = mode => { G.initAudio(); const n = ($('nm').value || 'Survivor').trim().slice(0, 16) || 'Survivor'; try { localStorage.setItem('wce_name', n); } catch (e) { } G.game.start(mode, n, U.col); };
     $('bsolo').onclick = () => go('solo');
-    $('bhost').onclick = () => go('host');
-    $('bjoin').onclick = () => { if (!$('code').value.trim()) { U.mstat('Type the room code your friend gave you.'); $('code').focus(); return; } go('join'); };
-    $('code').addEventListener('keydown', e => { if (e.key === 'Enter') $('bjoin').click(); });
+    $('bplay').onclick = () => go('all');
     // panels
     $('gemote').innerHTML = G.chars.EMOTES.map((e, i) => `<button data-e="${i}">${esc(e[0])}<small>${i < 9 ? `Key ${i + 1} in this menu` : e[2].dance ? 'Dance' : e[2].loop ? 'Until you move' : 'Gesture'}</small></button>`).join('');
     $('gemote').onclick = e => { const b = e.target.closest('button'); if (!b) return; G.game.emote(+b.dataset.e); U.closePanels(); };
@@ -95,8 +93,9 @@
   U.room = function () {
     const N = G.net;
     if (N.mode === 'solo') { $('room').textContent = ''; return; }
-    const names = [G.game.name].concat([...N.info.values()].map(i => i.name));
-    $('room').innerHTML = (N.code ? 'Room ' + esc(N.code) + '<br>' : '') + esc(names.length + ' playing: ' + names.join(', '));
+    const names = [G.game.name].concat([...N.info.values()].filter(i => !i.bot).map(i => i.name)), bots = G.bots.list.length || [...N.info.values()].filter(i => i.bot).length;
+    const more = names.length - 8;
+    $('room').textContent = (N.city > 1 ? 'City ' + N.city + ', ' : '') + names.length + ' playing: ' + names.slice(0, 8).join(', ') + (more > 0 ? ' and ' + more + ' more' : '') + (bots ? ', and ' + bots + ' bots' : '') + (N.mode === 'seek' ? '. Connecting…' : '');
   };
   U.death = function (show, txt) { $('death').hidden = !show; if (txt) $('dtxt').textContent = txt; };
 
@@ -172,10 +171,10 @@
     for (const c of G.chars.list) {
       if (c === p || c.removed || c.dead) continue;
       if (Math.abs(c.pos.x - p.pos.x) > R || Math.abs(c.pos.z - p.pos.z) > R) continue;
-      if (c.st.invis > 0 && c.kind === 'remote') continue;
-      g.fillStyle = c.team === 'enemy' ? '#ff3b30' : c.team === 'ally' ? '#7be495' : c.kind === 'remote' ? '#' + c.col[1].getHexString() : 'rgba(255,255,255,0.5)';
-      g.beginPath(); g.arc(c.pos.x, c.pos.z, c.kind === 'remote' ? 2.6 : c.type === 'titan' ? 4 : 1.6, 0, 6.283); g.fill();
-      if (c.kind === 'remote') { g.strokeStyle = '#fff'; g.lineWidth = 0.6; g.stroke(); }
+      const pl = c.kind === 'remote' || c.kind === 'bot'; if (c.st.invis > 0 && pl) continue;
+      g.fillStyle = c.team === 'enemy' ? '#ff3b30' : c.team === 'ally' ? '#7be495' : pl ? '#' + c.col[1].getHexString() : 'rgba(255,255,255,0.5)';
+      g.beginPath(); g.arc(c.pos.x, c.pos.z, pl ? 2.6 : c.type === 'titan' ? 4 : 1.6, 0, 6.283); g.fill();
+      if (pl) { g.strokeStyle = c.bot ? '#ffd166' : '#fff'; g.lineWidth = 0.6; g.stroke(); }
     }
     g.restore();
     g.fillStyle = '#fff'; g.beginPath(); g.moveTo(150, 140); g.lineTo(157, 158); g.lineTo(150, 154); g.lineTo(143, 158); g.closePath(); g.fill();
@@ -184,14 +183,14 @@
   function tags() {
     const seen = new Set();
     for (const c of G.chars.list) {
-      if (c.kind !== 'remote' || c.removed) continue;
+      if ((c.kind !== 'remote' && c.kind !== 'bot') || c.removed) continue;
       seen.add(c.id);
       let el = U.tags.get(c.id);
       if (!el) { el = document.createElement('div'); el.style.cssText = 'position:absolute;transform:translate(-50%,-100%);font:600 12px Inter;text-shadow:0 1px 3px #000;white-space:nowrap;pointer-events:none;text-align:center'; $('hud').appendChild(el); U.tags.set(c.id, el); }
       tp.copy(c.pts[0]); tp.y += 0.45 * c.scale; tp.project(G.camera);
       const vis = tp.z < 1 && Math.abs(tp.x) < 1.1 && Math.abs(tp.y) < 1.1 && !(c.st.invis > 0) && c.pts[0].distanceTo(G.camera.position) < 120;
       el.style.display = vis ? 'block' : 'none';
-      if (vis) { el.style.left = ((tp.x + 1) / 2 * innerWidth) + 'px'; el.style.top = ((1 - tp.y) / 2 * innerHeight) + 'px'; const h = c.hp == null ? 100 : c.hp; el.innerHTML = `<span style="color:#${c.col[1].getHexString()}">${esc(c.name)}</span><div style="height:3px;width:44px;margin:2px auto 0;background:rgba(0,0,0,.5)"><div style="height:3px;width:${Math.max(0, h)}%;background:${h > 30 ? '#7be495' : '#ff4d4d'}"></div></div>`; }
+      if (vis) { el.style.left = ((tp.x + 1) / 2 * innerWidth) + 'px'; el.style.top = ((1 - tp.y) / 2 * innerHeight) + 'px'; const h = c.hp == null ? 100 : c.hp; const tm = c.kind === 'bot' ? c.bot.leader : c.team2; el.innerHTML = `${c.bot ? '<b class="bot">BOT</b> ' : ''}<span style="color:#${c.col[1].getHexString()}">${esc(c.name)}</span>${tm && G.player && tm === G.player.id ? ' <b class="bot team">YOUR TEAM</b>' : ''}<div style="height:3px;width:44px;margin:2px auto 0;background:rgba(0,0,0,.5)"><div style="height:3px;width:${Math.max(0, h)}%;background:${h > 30 ? '#7be495' : '#ff4d4d'}"></div></div>`; }
     }
     for (const [id, el] of U.tags) if (!seen.has(id)) { el.remove(); U.tags.delete(id); }
   }
