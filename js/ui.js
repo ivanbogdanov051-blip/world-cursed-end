@@ -113,6 +113,7 @@
     const S = p.st;
     if (S.burn > 0) st.push('Burning'); if (S.frozen > 0) st.push('Frozen'); if (S.poison > 0) st.push('Poisoned'); if (S.glue > 0) st.push('Stuck');
     if (S.shield > 0) st.push('Shielded ' + Math.ceil(S.shield)); if (S.invis > 0) st.push('Invisible ' + Math.ceil(S.invis)); if (S.grow > 0) st.push('Giant ' + Math.ceil(S.grow)); if (S.shrink > 0) st.push('Tiny');
+    if (p.car) st.push(Math.round(Math.abs(p.car.vf || 0) * 3.6) + ' km/h', 'Car ' + Math.max(0, Math.round(p.car.hp / 1.6)) + '%');
     if (G.mods.god) st.push('Invincible'); if (p.heldBy) st.push('Grabbed, mash jump'); if (G.mods.acid > 0 && !G.world.covered(p.pts[0])) st.push('Acid rain, get under a roof');
     if (G.mods.lava > 0.3 && p.onGround && p.pos.y < 0.15) st.push('Lava, get off the ground');
     $('status').textContent = st.join(' · ');
@@ -145,7 +146,8 @@
       const it = G.items.ITEMS[pk.item], ds = G.items.describe(pk.item);
       pr.hidden = false;
       pr.innerHTML = `${G.isMobile ? 'Tap USE' : 'Press E'} to pick up <span style="color:${G.items.RAR[it.rar].c}">${esc(it.name)}</span><small>${G.items.RAR[it.rar].n} · ${esc(ds.s)}<br>${esc(ds.d)}</small>`;
-    } else pr.hidden = true;
+    } else if (G.game.nearCar && !p.dead) { pr.hidden = false; pr.innerHTML = (G.isMobile ? 'Tap USE' : 'Press E') + ' to drive' + (G.game.nearCar.drv ? '<small>Someone is in it. They will not be happy.</small>' : ''); }
+    else pr.hidden = true;
     // minimap
     miniT -= dt; if (miniT <= 0) { miniT = 0.12; drawMini(); }
     tags();

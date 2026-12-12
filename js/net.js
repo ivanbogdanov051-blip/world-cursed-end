@@ -50,7 +50,7 @@
   function welcome() {
     const players = [{ id: N.myId, ...N.myInfo() }];
     for (const [id, inf] of N.info) players.push({ id, ...inf });
-    return { t: 'welcome', seed: G.world.seed, bd: G.world.buildings.filter(b => !b.alive).map(b => b.id), players, timer: G.chaos.timer, ch: G.chaos.active.map(e => ({ i: e.idx, s: e.seed, t: e.t })), tod: G.tod };
+    return { t: 'welcome', seed: G.world.seed, bd: G.world.buildings.filter(b => !b.alive).map(b => b.id), players, timer: G.chaos.timer, ch: G.chaos.active.map(e => ({ i: e.idx, s: e.seed, t: e.t })), tod: G.tod, wx: G.life.wx };
   }
   N.send = function (msg) {
     if (N.mode === 'solo') return;
@@ -84,7 +84,7 @@
   N.applyWelcome = function (w) {
     for (const p of w.players) N.addRemote(p.id, p);
     for (const id of w.bd) { const b = G.world.buildings[id]; if (b) G.world.destroyBuilding(b, null, true); }
-    if (typeof w.tod === 'number') G.tod = w.tod % 1;
+    if (typeof w.tod === 'number') G.tod = w.tod % 1; if (w.wx) G.life.setWeather(w.wx);
     if (Array.isArray(w.ch)) for (const e of w.ch.slice(0, 8)) G.chaos.trigger(e.i | 0, e.s | 0, Math.max(0.01, +e.t || 0));
     G.chaos.timer = w.timer;
     N.send({ t: 'hi', ...N.myInfo() });
@@ -115,6 +115,8 @@
       case 'st': if (src) { src.net = m; src.netT = G.time; } break;
       case 'chat': if (typeof m.m === 'string') { const n = N.info.get(m.f); G.ui.chat(n ? n.name : 'Player', m.m.slice(0, 160), src ? '#' + src.col[1].getHexString() : '#ccc'); G.sfx('chat', null, 0.6); } break;
       case 'use': if (src && Array.isArray(m.o) && Array.isArray(m.d)) G.items.remoteUse(src, m); break;
+      case 'wx': if (N.mode === 'client') G.life.setWeather(m.k); break;
+      case 'cx': if (Array.isArray(m.p)) { if (src) { src.carNet = null; if (src.net) src.net.v = null; } if (m.pid >= 0) for (const o of G.phys.bodies) if (o.kind === 'car' && o.pid === m.pid && !o.pilot) o.dead = true; const b = G.phys.addCar(new V(+m.p[0] || 0, Math.max(0.75, +m.p[1] || 0), +m.p[2] || 0), +m.y || 0, m.c | 0); G.phys.pid--; b.pid = typeof m.pid === 'number' ? m.pid : -1; b.ty = m.ty ? 1 : 0; b.liv = m.lv | 0; b.sleep = 0; if (m.bu) { b.burnt = true; b.hp = 1e9; } else b.hp = G.clamp(+m.hp || 160, 1, 160); } break;
       case 'c4': if (src) G.items.detonateC4(src); break;
       case 'hit': if (m.to === N.myId && src && G.player && !G.player.dead) { const y = src.yaw; if (typeof m.yaw === 'number') src.yaw = m.yaw; G.chars.applyAct(m.k, src, G.player); src.yaw = y; } break;
       case 'grab': if (m.to === N.myId && src && G.player && !G.player.dead) { G.player.heldBy = src; G.chars.ragdoll(G.player, 1e9); G.ui.feed((src.name || 'Someone') + ' grabbed you. Mash jump to break free.'); } break;
@@ -134,7 +136,8 @@
     if (N.sendT > 0) return;
     N.sendT = 1 / 15;
     const p = G.player;
-    const m = { t: 'st', p: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], y: r2(p.yaw), pi: r2(p.pitch), sp: r2(p.anim.spd), g: p.onGround ? 1 : 0, e: p.emote, et: r2(G.time - p.emoteT), a: p.act ? p.act.k : '', at: p.act ? r2(p.act.t) : 0, h: p.held, sc: r2(p.scale), hp: Math.round(p.hp), iv: p.st.invis > 0 ? 1 : 0, sh: p.st.shield > 0 ? 1 : 0, d: p.dead ? 1 : 0, ho: p.hold ? p.hold.id : 0 };
+    const m = { t: 'st', p: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], y: r2(p.yaw), pi: r2(p.pitch), sp: r2(p.anim.spd), g: p.onGround ? 1 : 0, vy: r2(p.vel.y), e: p.emote, et: r2(G.time - p.emoteT), a: p.act ? p.act.k : '', at: p.act ? r2(p.act.t) : 0, h: p.held, sc: r2(p.scale), hp: Math.round(p.hp), iv: p.st.invis > 0 ? 1 : 0, sh: p.st.shield > 0 ? 1 : 0, d: p.dead ? 1 : 0, ho: p.hold ? p.hold.id : 0 };
+    if (p.car) { const b = p.car; m.p = [r2(b.pos.x), r2(b.pos.y), r2(b.pos.z)]; m.v = { q: [b.q.x, b.q.y, b.q.z, b.q.w].map(x => Math.round(x * 1000) / 1000), c: b.color.getHex(), ty: b.ty, lv: b.liv, d: r2(G.clamp(1 - b.hp / 160, 0, 1)), b: b.brake ? 1 : 0, s: r2(b.steer || 0), vf: r2(b.vf || 0), pid: b.pid }; }
     if (p.rag) { const a = []; for (const q of p.pts) a.push(r2(q.x), r2(q.y), r2(q.z)); m.r = a; }
     N.send(m);
   };
@@ -145,6 +148,11 @@
     c.hp = s.hp; c.dead = !!s.d; c.held = s.h == null ? null : s.h;
     c.st.invis = s.iv ? 1 : 0; c.st.shield = s.sh ? 1 : 0;
     c.scale = G.damp(c.scale, s.sc || 1, 6, dt);
+    if (s.v && Array.isArray(s.v.q) && s.v.q.length === 4) { // driving: the car they took is gone from its parking spot here too
+      const v = s.v; if (!c.carNet) { c.carQ = null; if (v.pid >= 0) for (const b of G.phys.bodies) if (b.pid === v.pid && b.kind === 'car') { if (b.pilot) G.phys.exitCar(b.pilot); b.dead = true; } }
+      c.carNet = { q: v.q.map(x => +x || 0), c: v.c | 0, ty: v.ty | 0, lv: v.lv | 0, d: +v.d || 0, b: v.b ? 1 : 0, s: +v.s || 0, vf: +v.vf || 0 }; c.rag = false; const t = tv.set(+s.p[0] || 0, +s.p[1] || 0, +s.p[2] || 0); if (c.pos.distanceToSquared(t) > 400) c.pos.copy(t); else c.pos.lerp(t, k); c.yaw = s.y; c.held = null; G.chars.placePose(c, dt); return;
+    }
+    c.carNet = null;
     if (Array.isArray(s.r) && s.r.length === 45) {
       if (!c.rag) { c.rag = true; }
       for (let i = 0; i < 15; i++) c.pts[i].lerp(tv.set(s.r[i * 3], s.r[i * 3 + 1], s.r[i * 3 + 2]), k);
@@ -162,6 +170,7 @@
     c.hold = s.ho ? (s.ho === N.myId ? G.player : G.chars.byId.get(s.ho) || null) : null;
     c.yawOff = c.emote === 16 ? (G.time - c.emoteT) * 12 : 0;
     if (c.blend > 0) c.blend = Math.max(0, c.blend - dt * 2.5);
+    c.vel.set(Math.sin(c.yaw) * c.anim.spd, (s.vy || 0), Math.cos(c.yaw) * c.anim.spd); G.chars.feel(c, dt);
     G.chars.placePose(c, dt);
   };
   N.chat = function (text) { N.send({ t: 'chat', m: text }); };

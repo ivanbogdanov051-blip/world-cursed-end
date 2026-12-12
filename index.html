@@ -38,12 +38,15 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 .pickrow{display:flex;justify-content:space-between;align-items:center;gap:16px}
 #preview{position:relative;width:44px;height:74px;flex:none}
 #preview i{position:absolute;background:#1f6fff;transition:background-color .15s}
-#preview i:nth-child(1){left:12px;top:0;width:20px;height:20px;filter:brightness(1.25)}
-#preview i:nth-child(2){left:10px;top:21px;width:24px;height:27px}
-#preview i:nth-child(3){left:0;top:21px;width:9px;height:27px;filter:brightness(1.15)}
-#preview i:nth-child(4){right:0;top:21px;width:9px;height:27px;filter:brightness(1.15)}
-#preview i:nth-child(5){left:10px;top:49px;width:11px;height:25px;filter:brightness(.7)}
-#preview i:nth-child(6){left:23px;top:49px;width:11px;height:25px;filter:brightness(.7)}
+#preview i{border-radius:2px;box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
+#preview i:nth-child(1){left:14px;top:0;width:16px;height:16px}
+#preview i:nth-child(1):before,#preview i:nth-child(1):after{content:"";position:absolute;top:5px;width:3px;height:5px;background:#15171a}#preview i:nth-child(1):before{left:3px}#preview i:nth-child(1):after{right:3px}
+#preview i:nth-child(2){left:11px;top:17px;width:22px;height:24px}
+#preview i:nth-child(3){left:3px;top:17px;width:7px;height:30px}
+#preview i:nth-child(4){right:3px;top:17px;width:7px;height:30px}
+#preview i:nth-child(5){left:12px;top:41px;width:9px;height:33px}
+#preview i:nth-child(6){left:23px;top:41px;width:9px;height:33px}
+#preview i:nth-child(n+3):after{content:"";position:absolute;left:0;right:0;bottom:0;height:6px;background:rgba(0,0,0,.45);border-radius:2px}
 #stack{position:absolute;left:14px;top:92px;width:min(210px,38vw);font:600 12px Inter;text-shadow:0 1px 3px #000}
 #stack h4{margin:0 0 4px;font:700 13px "Chakra Petch";color:var(--acc2);display:flex;justify-content:space-between}
 #stack div{background:rgba(0,0,0,.45);border-radius:5px;padding:3px 8px 5px;margin-top:3px;position:relative;overflow:hidden;border-left:3px solid var(--c)}
@@ -113,11 +116,12 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 #tfire{width:84px;height:84px;right:calc(24px + env(safe-area-inset-right));bottom:calc(110px + env(safe-area-inset-bottom))}
 #tjump{width:64px;height:64px;right:calc(118px + env(safe-area-inset-right));bottom:calc(80px + env(safe-area-inset-bottom))}
 #tuse{width:56px;height:56px;right:calc(30px + env(safe-area-inset-right));bottom:calc(206px + env(safe-area-inset-bottom))}
-#trow{position:absolute;right:calc(10px + env(safe-area-inset-right));top:200px;display:flex;flex-direction:column;gap:8px;pointer-events:auto}
-#trow .btn{position:static;width:52px;height:52px;font-size:11px}
+#trow{position:absolute;right:calc(10px + env(safe-area-inset-right));bottom:calc(274px + env(safe-area-inset-bottom));display:flex;flex-flow:row wrap-reverse;width:100px;gap:6px;pointer-events:auto}
+#trow .btn{position:static;width:47px;height:47px;font-size:10px}
 #joy{position:absolute;width:120px;height:120px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(0,0,0,.2);display:none}
 #joy i{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.35)}
-@media (max-width:700px){#mini{width:104px;height:104px}#room{top:124px}#feed{top:206px;width:170px;font-size:11px}#banner{width:88vw;top:118px}#stack{top:206px}#score{max-width:55vw}#chatlog{bottom:170px}#bar div{height:50px}#bar div b{margin-top:8px;font-size:10px}#iname{bottom:72px}}
+@media (max-width:700px){#mini{width:104px;height:104px}#room{top:124px}#feed{top:252px;width:170px;font-size:11px}#banner{width:88vw;top:160px}#stack{top:252px}#score{max-width:55vw}#chatlog{bottom:170px}#bar div{height:50px}#bar div b{margin-top:8px;font-size:10px}#iname{bottom:72px}}
+@media (max-height:500px){#mini{width:92px;height:92px;top:10px}#room{top:10px;right:116px;max-width:130px}#banner{width:40vw;top:8px}#stack{top:84px}#feed{top:116px;right:224px;width:200px;font-size:11px}#chatlog{bottom:80px;width:38vw;max-height:74px;font-size:12px}#bar div{width:54px;height:50px}#bar div b{margin-top:8px;font-size:10px}#iname{bottom:68px;font-size:13px}#tfire{width:76px;height:76px;right:calc(16px + env(safe-area-inset-right));bottom:16px}#tjump{width:60px;height:60px;right:calc(100px + env(safe-area-inset-right));bottom:12px}#tuse{width:52px;height:52px;right:calc(28px + env(safe-area-inset-right));bottom:100px}#trow{bottom:160px;width:194px;gap:5px}#trow .btn{width:43px;height:43px;font-size:9px}}
 </style>
 </head>
 <body>
@@ -170,8 +174,9 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
     <div class="row"><button id="bq">Graphics: High</button></div>
     <div id="mstat"></div>
     <details><summary>Controls</summary>
-      <p><kbd>WASD</kbd> move, <kbd>Space</kbd> jump, mouse to look, <kbd>Left click</kbd> use item, <kbd>Right click</kbd> zoom, <kbd>E</kbd> pick up, <kbd>Q</kbd> drop, <kbd>1</kbd>–<kbd>6</kbd> or wheel to switch, <kbd>R</kbd> reload.</p>
+      <p><kbd>WASD</kbd> move, <kbd>Space</kbd> jump, mouse to look, <kbd>Left click</kbd> use item, <kbd>Right click</kbd> zoom, <kbd>E</kbd> pick up or drive a car, <kbd>Q</kbd> drop, <kbd>1</kbd>–<kbd>6</kbd> or wheel to switch, <kbd>R</kbd> reload.</p>
       <p><kbd>F</kbd> kick, <kbd>G</kbd> push, <kbd>H</kbd> hold and throw, <kbd>V</kbd> all moves, <kbd>B</kbd> emotes, <kbd>T</kbd> or <kbd>Enter</kbd> chat, <kbd>I</kbd> item and disaster index, <kbd>Esc</kbd> free the mouse.</p>
+      <p>In a car: <kbd>W</kbd><kbd>S</kbd> gas and brake, <kbd>A</kbd><kbd>D</kbd> steer, <kbd>Space</kbd> handbrake, click to honk, <kbd>E</kbd> get out.</p>
       <p>On phones: left thumb moves, right thumb looks, buttons on the right.</p>
     </details>
   </div>
@@ -183,6 +188,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="js/textures.js"></script>
 <script src="js/core.js"></script>
 <script src="js/post.js"></script>
 <script src="js/world.js"></script>
@@ -190,6 +196,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 <script src="js/fx.js"></script>
 <script src="js/chars.js"></script>
 <script src="js/items.js"></script>
+<script src="js/life.js"></script>
 <script src="js/chaos.js"></script>
 <script src="js/net.js"></script>
 <script src="js/ui.js"></script>

@@ -96,6 +96,11 @@
     const cg = new THREE.CircleGeometry(1, 18); cg.rotateX(-Math.PI / 2);
     F.scorchM = G.mkInst(cg, new THREE.MeshBasicMaterial({ color: 0x0a0806, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 120, false);
     F.scorchM.count = 0; F.scorchN = 0; G.scene.add(F.scorchM);
+    // bullet holes and tyre marks
+    const hole = document.createElement('canvas'); hole.width = hole.height = 64; { const g = hole.getContext('2d'), gr = g.createRadialGradient(32, 32, 2, 32, 32, 30); gr.addColorStop(0, 'rgba(4,4,4,1)'); gr.addColorStop(0.28, 'rgba(12,11,10,0.95)'); gr.addColorStop(0.36, 'rgba(150,142,130,0.75)'); gr.addColorStop(0.6, 'rgba(110,104,96,0.35)'); gr.addColorStop(1, 'rgba(90,85,80,0)'); g.fillStyle = gr; g.fillRect(0, 0, 64, 64); g.strokeStyle = 'rgba(15,14,13,0.7)'; for (let i = 0; i < 7; i++) { const a = Math.random() * 6.3, r = 14 + Math.random() * 14; g.beginPath(); g.moveTo(32, 32); g.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); g.stroke(); } }
+    F.dec = G.mkInst(new THREE.PlaneGeometry(1, 1), new THREE.MeshStandardMaterial({ map: new THREE.CanvasTexture(hole), transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 260, false); F.decN = 0; F.decP = []; G.scene.add(F.dec);
+    const sg2 = new THREE.PlaneGeometry(0.2, 0.75); sg2.rotateX(-Math.PI / 2);
+    F.skidM = G.mkInst(sg2, new THREE.MeshBasicMaterial({ color: 0x050505, transparent: true, opacity: 0.42, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 600, false); F.skidN = 0; G.scene.add(F.skidM);
     // shield bubbles
     F.bubbles = [];
     const bg = new THREE.SphereGeometry(1, 24, 16);
@@ -208,6 +213,20 @@
     _m.compose(_v.set(p.x, Math.max(0.03, Math.min(p.y, 0.05)), p.z), _q, _s.set(r, 1, r * (0.8 + Math.random() * 0.4)));
     F.scorchM.setMatrixAt(i, _m); F.scorchM.count = Math.max(F.scorchM.count, i + 1); F.scorchM.instanceMatrix.needsUpdate = true;
   };
+  const Z1 = new V(0, 0, 1);
+  F.hole = function (p, n, s) {
+    const i = F.decN++ % 260; _q.setFromUnitVectors(Z1, n); _m.compose(_v.copy(p).addScaledVector(n, 0.012), _q, _s.set(s, s, s));
+    F.dec.setMatrixAt(i, _m); F.decP[i] = p.clone(); F.dec.count = Math.max(F.dec.count, i + 1); F.dec.instanceMatrix.needsUpdate = true;
+  };
+  F.clearDecals = function (b) { if (!F.decP) return; let any = false; F.decP.forEach((p, i) => { if (p && Math.abs(p.x - b.x) < b.w / 2 + 0.6 && Math.abs(p.z - b.z) < b.d / 2 + 0.6) { F.dec.setMatrixAt(i, G.world.ZERO); F.decP[i] = null; any = true; } }); if (any) F.dec.instanceMatrix.needsUpdate = true; };
+  F.skid = function (p, yaw) { const i = F.skidN++ % 600; _q.setFromAxisAngle(G.UP, yaw); _m.compose(_v.set(p.x, 0.025, p.z), _q, _s.set(1, 1, 1)); F.skidM.setMatrixAt(i, _m); F.skidM.count = Math.max(F.skidM.count, i + 1); F.skidM.instanceMatrix.needsUpdate = true; };
+  // falling glass: bright tumbling splinters plus a few solid pieces
+  const GL = new C3(0xcfe6ea);
+  F.shards = function (p, wx, wz, d, n) {
+    n = Math.ceil(n * F.q());
+    for (let i = 0; i < n; i++) { const k = d ? 3 + Math.random() * 5 : 1; F.N.spawn(p.x + rs(wx / 2), p.y + rs(0.9), p.z + rs(wz / 2), (d ? d.x * k : 0) + rs(1.6), rs(1.2) + 0.6, (d ? d.z * k : 0) + rs(1.6), GL, 0.05 + Math.random() * 0.1, 1.2 + Math.random() * 1.4, 18, 0.4, 0, 0.85); if (i % 3 === 0) F.A.spawn(p.x + rs(wx / 2), p.y + rs(0.9), p.z + rs(wz / 2), rs(2), rs(1), rs(2), GL, 0.09, 0.35, 12, 0, 0, 0.8); }
+    if (F.q() > 0.5 && G.phys) for (let i = 0; i < 4; i++) G.phys.addDebris(new V(p.x + rs(wx / 2), p.y + rs(0.7), p.z + rs(wz / 2)), new V((d ? d.x * 4 : 0) + rs(1.5), rs(1), (d ? d.z * 4 : 0) + rs(1.5)), new V(0.12 + Math.random() * 0.3, 0.12 + Math.random() * 0.3, 0.015), 0xbfd6da, 4, 0.1);
+  };
   F.shake = function (a) { F.trauma = Math.min(1, F.trauma + a); };
   F.whiteFlash = function (a) { F.flashA = Math.max(F.flashA, a); };
 
@@ -242,6 +261,9 @@
     if (p.y < 1.5) F.scorch(p, r * 0.8);
     G.sfx(r > 8 ? 'bigboom' : 'boom', p, Math.min(2.5, 0.8 + r * 0.15));
     F.shake(G.clamp(r * 1.6 / (dist + 2), 0, 0.9));
+    if (G.life) G.life.scare(p, 45, 7);
+    // embers and dirt thrown up by the blast
+    for (let i = 0; i < 12 * q; i++) { _c.setHSL(0.06 + Math.random() * 0.04, 1, 0.55); F.A.spawn(p.x, p.y + 0.3, p.z, rs(r * 2.2), 4 + Math.random() * r * 2.4, rs(r * 2.2), _c, 0.1 + Math.random() * 0.12, 1 + Math.random() * 1.8, 14, 0.6, 0, 1); if (p.y < 2) { _c.setScalar(0.12 + Math.random() * 0.12); F.N.spawn(p.x, p.y + 0.2, p.z, rs(r * 1.6), 5 + Math.random() * r * 2, rs(r * 1.6), _c, 0.1 + Math.random() * 0.22, 1.2 + Math.random(), 20, 0.3, 0, 1); } }
     G.chars.explosion(p, r, dmg, owner, opt);
     G.phys.impulse(p, r * 2.2, 14 + r * 2, 6 + r, owner);
     if (!opt.noBld) G.world.damageArea(p, r * 1.1, dmg * 1.8, p);

@@ -30,7 +30,7 @@ window.G = window.G || {};
     m.shake = 0; m.god = false; m.fly = 0; m.fireRate = 1; m.playerScale = 1; m.bigHeads = 1;
     m.css = ''; m.camRoll = 0; m.drunk = 0; m.acid = 0; m.poison = 0; m.cold = 0; m.heal = 0;
     m.enemyDance = false; m.enemyFreeze = false; m.rain = 0; m.snow = 0; m.rainCol = 0x9fb6c8; m.disco = 0;
-    m.tint = null; m.tintA = 0; m.infAmmo = false;
+    m.cloud = 0; m.breeze = 0.2; m.tint = null; m.tintA = 0; m.infAmmo = false;
     return m;
   };
   G.resetMods();
@@ -54,7 +54,7 @@ window.G = window.G || {};
     G.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 1200);
     G.camera.rotation.order = 'YXZ';
     s.fog = new THREE.Fog(0xbfd0de, 70, 460);
-    G.hemi = new THREE.HemisphereLight(0xcfe2ff, 0x8a7a66, 0.6); s.add(G.hemi);
+    G.hemi = new THREE.HemisphereLight(0xdfe6ee, 0x9a8b76, 0.6); s.add(G.hemi);
     const sun = G.sun = new THREE.DirectionalLight(0xfff0d8, 3);
     if (hi) {
       sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
@@ -133,7 +133,7 @@ window.G = window.G || {};
     tcB.copy(b.hor).lerp(b.horS, dusk).lerp(b.horN, e.night); if (m.skyHor) tcB.copy(m.skyHor).multiplyScalar(1 - 0.75 * e.night);
     const k = 1 - Math.exp(-1.8 * dt);
     e.top.lerp(tcA, k); e.hor.lerp(tcB, k);
-    e.cover = G.damp(e.cover, G.clamp(0.42 + m.rain * 0.55 + m.snow * 0.5, 0, 1), 0.6, dt);
+    e.cover = G.damp(e.cover, G.clamp(0.42 + m.cloud + m.rain * 0.45 + m.snow * 0.5, 0, 1), 0.6, dt);
     e.wet = G.damp(e.wet, m.rain > 0.05 ? 1 : 0, m.rain > 0.05 ? 0.35 : 0.06, dt);
     e.snow = G.damp(e.snow, m.snow > 0.05 ? 1 : 0, 0.15, dt);
     const u = G.sky.material.uniforms;
@@ -147,13 +147,13 @@ window.G = window.G || {};
     G.sun.color.copy(e.sunCol);
     const edge = G.clamp(el * 5, 0, 1), dull = 1 - 0.8 * G.clamp((e.cover - 0.45) * 1.9, 0, 1);
     G.sun.intensity = (isDay || m.night > 0.5 ? 1 : edge) * G.lerp(3.3 * Math.max(0.25, edge), 0.55, e.night) * dull;
-    G.hemi.intensity = G.lerp(0.7, 0.35, e.night);
+    G.hemi.intensity = G.lerp(1.05, 0.42, e.night);
     G.exposure = G.lerp(0.86, 1.6, e.night) * (G.post && G.post.on ? 1 : 0.85);
     G.renderer.toneMappingExposure = G.exposure;
     const wu = G.world && G.world.u;
-    if (wu) { wu.uNight.value = G.clamp((e.night - 0.1) * 1.25, 0, 1); wu.uWet.value = e.wet; wu.uSnow.value = e.snow; wu.uTime.value = G.time; wu.uWind.value = 0.25 + Math.min(1.6, m.wind.length() * 0.06) + m.rain * 0.25; }
+    if (wu) { wu.uNight.value = G.clamp((e.night - 0.1) * 1.25, 0, 1); wu.uWet.value = e.wet; wu.uRain.value = Math.min(1, m.rain * 1.5); wu.uHor.value.copy(e.hor); wu.uTop.value.copy(e.top); wu.uSnow.value = e.snow; wu.uTime.value = G.time; wu.uWind.value = 0.2 + m.breeze * 0.5 + Math.min(1.6, m.wind.length() * 0.06) + m.rain * 0.25; }
     if (G.world && G.world.lampMat) G.world.lampMat.emissiveIntensity = 0.15 + e.night * 7;
-    if (G.world && G.world.signMat) G.world.signMat.color.setScalar(0.55 + e.night * 3.2);
+    if (G.world && G.world.signMat) G.world.signMat.color.setScalar(0.6 + e.night * 2.2);
     // shadow box follows the camera target, snapped to whole texels so shadows do not crawl
     const t = G.camTarget || G.camera.position; sLook.copy(t);
     if (Gstate() === 'play') { sLook.x += Math.sin(G.game.camYaw) * 26; sLook.z += Math.cos(G.game.camYaw) * 26; }
@@ -216,6 +216,17 @@ window.G = window.G || {};
     const d = out(pos, vol); if (!d) return;
     switch (name) {
       case 'horn': tone(d, t, 0.45, 'square', 392 * pitch, 390 * pitch, 0.13); tone(d, t, 0.45, 'square', 494 * pitch, 492 * pitch, 0.13); break;
+      case 'metal': tone(d, t, 0.28, 'triangle', 620 * pitch, 560, 0.35); tone(d, t, 0.2, 'square', 1330 * pitch, 1250, 0.08); noise(d, t, 0.12, 'bandpass', 2400, 900, 1, 0.8); break;
+      case 'scream': { const f = 620 * pitch; tone(d, t, 0.55, 'sawtooth', f, f * 1.35, 0.16); tone(d, t, 0.55, 'triangle', f * 1.5, f * 2, 0.12); break; }
+      case 'door': noise(d, t, 0.1, 'lowpass', 900, 200, 1, 1.2); tone(d, t + 0.02, 0.09, 'sine', 130, 70, 0.7); break;
+      case 'skid': noise(d, t, 0.28, 'bandpass', 1500 + Math.random() * 500, 1200, 6, 1.3); break;
+      case 'crash': noise(d, t, 0.6, 'lowpass', 3600, 200, 0.7, 2); tone(d, t, 0.3, 'square', 170, 60, 0.35); noise(d, t + 0.06, 0.5, 'highpass', 3800, 2400, 1, 0.7); break;
+      case 'step': noise(d, t, 0.06, 'bandpass', (700 + Math.random() * 300) * pitch, 300, 1.2, 0.8); tone(d, t, 0.05, 'sine', 95 * pitch, 55, 0.4); break;
+      case 'stepwet': noise(d, t, 0.11, 'bandpass', 1700 + Math.random() * 600, 600, 1, 0.7); break;
+      case 'chirp': for (let i = 0; i < 2 + Math.random() * 3; i++) { const f = 2600 * pitch + Math.random() * 500; tone(d, t + i * 0.11, 0.07, 'sine', f, f * 1.35, 0.12); } break;
+      case 'cricket': for (let i = 0; i < 7; i++) tone(d, t + i * 0.055, 0.03, 'sine', 4300, 4350, 0.07); break;
+      case 'siren': for (let i = 0; i < 2; i++) { tone(d, t + i * 0.9, 0.5, 'triangle', 640 * pitch, 1150 * pitch, 0.13); tone(d, t + 0.45 + i * 0.9, 0.5, 'triangle', 1150 * pitch, 640 * pitch, 0.13); } break;
+      case 'flap': for (let i = 0; i < 9; i++) noise(d, t + i * 0.07 + Math.random() * 0.03, 0.05, 'bandpass', 900, 500, 1, 0.5); break;
       case 'glass': noise(d, t, 0.5, 'highpass', 4200, 2600, 1, 0.9); tone(d, t, 0.2, 'triangle', 2600, 1700, 0.15); break;
       case 'shot': noise(d, t, 0.16, 'bandpass', 2400 * pitch, 380, 0.7, 1.3); tone(d, t, 0.11, 'triangle', 190 * pitch, 40, 0.9); break;
       case 'heavy': noise(d, t, 0.4, 'lowpass', 3200 * pitch, 160, 0.7, 1.6); tone(d, t, 0.28, 'sine', 110, 28, 1.1); break;
@@ -260,11 +271,12 @@ window.G = window.G || {};
   I.endFrame = () => { I.pressed.clear(); I.mdx = 0; I.mdy = 0; I.wheel = 0; I.fireJust = false; I.tJumpJust = false; };
   G.initInput = function () {
     const cv = document.getElementById('c');
+    const inField = e => I.typing || (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)); // never steal keys from a text box
     addEventListener('keydown', e => {
-      if (I.typing) return;
+      if (inField(e)) return;
       if (!I.keys[e.code]) I.pressed.add(e.code);
       I.keys[e.code] = true;
-      if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'KeyI'].includes(e.code)) e.preventDefault();
+      if (G.state === 'play' && ['Space', 'Tab', 'ArrowUp', 'ArrowDown'].includes(e.code)) e.preventDefault();
     });
     addEventListener('keyup', e => { I.keys[e.code] = false; });
     addEventListener('blur', () => { I.keys = {}; I.fire = false; I.aim = false; });

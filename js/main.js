@@ -17,7 +17,7 @@
   Gm.addScore = n => { Gm.score += n * Math.max(1, G.chaos.active.length); };
 
   function buildWorld(seed) {
-    G.chaos.reset(); G.items.clear(); G.chars.clear(); G.phys.clear();
+    G.chaos.reset(); G.items.clear(); G.chars.clear(); G.phys.clear(); G.life.clear();
     G.world.build(seed);
     const rng = G.mulberry(seed + 7);
     for (let i = 0; i < (G.quality > 0 ? 20 : 8); i++) G.chars.spawn('civilian', G.world.randomStreet(rng));
@@ -26,7 +26,7 @@
 
   function boot() {
     G.initRenderer(); G.initInput();
-    G.world.initMats(); G.phys.init(); G.fx.init(); G.chars.initRender(); G.items.initRender(); G.ui.init();
+    G.world.initMats(); G.phys.init(); G.fx.init(); G.chars.initRender(); G.items.initRender(); G.ui.init(); G.life.init();
     if (Gm._seen) for (const i of Gm._seen) G.chaos.seen.add(i);
     buildWorld((Math.random() * 1e9) | 0);
     addEventListener('keydown', onKey);
@@ -72,6 +72,7 @@
   };
   function respawn() {
     const p = G.player;
+    if (p.car) G.phys.exitCar(p);
     p.dead = false; p.hp = p.maxHp; p.rag = false; p.heldBy = null; p.hold = null; p.blend = 0; p.act = null; p.emote = -1;
     for (const k in p.st) p.st[k] = 0;
     G.items.moveChar(p, G.world.randomStreet()); p.pos.y = 0; p.vel.set(0, 0, 0);
@@ -110,6 +111,14 @@
   function playerControl(dt) {
     const p = G.player, I = G.input, K = I.keys;
     G.items.tickSlots(p, dt);
+    if (p.car) { // at the wheel
+      const b = p.car, busy = I.typing || G.ui.anyPanel(); let f = 0, s = 0; if (!busy) { if (K.KeyW || K.ArrowUp) f += 1; if (K.KeyS || K.ArrowDown) f -= 1; if (K.KeyA || K.ArrowLeft) s += 1; if (K.KeyD || K.ArrowRight) s -= 1; }
+      b.inp.f = G.clamp(f - I.joy.y, -1, 1); b.inp.s = G.clamp(s - I.joy.x, -1, 1); b.inp.hb = (!busy && !!K.Space) || I.tJump; p.wish.set(0, 0, 0); p.held = null; Gm.nearPk = null; Gm.nearCar = null;
+      if (I.fireJust || (!busy && I.just('KeyH'))) G.sfx('horn', b.pos, 1);
+      if (!busy && (I.just('KeyE') || I.just('KeyF'))) { G.phys.exitCar(p); return; }
+      for (const c of G.chars.list) if (c.kind === 'remote' && !c.dead && !c.carNet && Math.abs(b.vf || 0) > 6 && c.pos.distanceTo(b.pos) < 2.6 && !(c.ranT > G.time)) { c.ranT = G.time + 1; G.net.send({ t: 'hit', to: c.id, k: 'car', yaw: p.yaw }); }
+      return;
+    }
     if (p.dead) { Gm.deadT += dt; p.wish.set(0, 0, 0); if (Gm.deadT > 4) respawn(); return; }
     const busy = I.typing || G.ui.anyPanel();
     let fx = 0, fz = 0;
@@ -152,7 +161,9 @@
     }
     if (p.sel >= p.inv.length) p.sel = Math.max(0, p.inv.length - 1);
     Gm.nearPk = p.dead ? null : G.world.nearestPickup(_v.copy(p.pos).setY(p.pos.y + 0.6), 2.3 * Math.max(1, p.scale));
-    if (I.just('KeyE') && Gm.nearPk) {
+    Gm.nearCar = !p.dead && !p.rag && !Gm.nearPk ? G.phys.nearCar(p) : null;
+    if (I.just('KeyE') && Gm.nearCar) { G.phys.enterCar(p, Gm.nearCar); Gm.lookT = 0; }
+    else if (I.just('KeyE') && Gm.nearPk) {
       const pk = Gm.nearPk; pk.act = false;
       const slot = G.items.give(p, pk.item); p.sel = slot; Gm.discover(pk.item);
       const itp = G.items.ITEMS[pk.item];
@@ -174,17 +185,21 @@
     if (!I.typing) { Gm.camYaw -= I.mdx * sens; Gm.camPitch -= I.mdy * sens; }
     Gm.camPitch += Gm.recoilV; Gm.recoilV *= Math.max(0, 1 - dt * 20); if (Gm.recoilV < 1e-4) Gm.recoilV = 0;
     Gm.camPitch = G.clamp(Gm.camPitch, -1.25, 1.2);
-    const s = p.scale;
-    const tgt = p.rag ? _v.copy(p.pts[1]).setY(p.pts[1].y + 0.4) : _v.set(p.pos.x, p.pos.y + 1.6 * s, p.pos.z);
+    const s = p.scale, car = p.car;
+    if (car) { // the camera settles in behind the car when you are not looking around
+      if (Math.abs(I.mdx) + Math.abs(I.mdy) > 1) Gm.lookT = 1.6; Gm.lookT = (Gm.lookT || 0) - dt;
+      if (Gm.lookT <= 0 && Math.abs(car.vf || 0) > 3) { let d = G.phys.yawOf(car) + (car.vf < -3 ? Math.PI : 0) - Gm.camYaw; while (d > Math.PI) d -= 6.28319; while (d < -Math.PI) d += 6.28319; Gm.camYaw += d * (1 - Math.exp(-3.2 * dt)); Gm.camPitch = G.damp(Gm.camPitch, -0.16, 2, dt); }
+    }
+    const tgt = car ? _v.set(car.pos.x, car.pos.y + 1.15, car.pos.z) : p.rag ? _v.copy(p.pts[1]).setY(p.pts[1].y + 0.4) : _v.set(p.pos.x, p.pos.y + 1.6 * s, p.pos.z);
     if (camT.distanceToSquared(tgt) > 400) camT.copy(tgt); else camT.lerp(tgt, 1 - Math.exp(-18 * dt));
     const cur = p.inv[p.sel], it = cur ? G.items.ITEMS[cur.id] : null;
     const zoom = I.aim && it && it.b.zoom;
-    const want = (zoom ? 1.4 : I.aim ? 2.4 : 4.4) * Math.max(0.55, Math.sqrt(s)) + (p.rag ? 1 : 0);
+    const want = (zoom ? 1.4 : I.aim ? 2.4 : 4.4) * Math.max(0.55, Math.sqrt(s)) + (p.rag ? 1 : 0) + (car ? 2.6 + Math.abs(car.vf || 0) * 0.05 : 0);
     Gm.dist = G.damp(Gm.dist, want, 10, dt);
     const y = Gm.camYaw + (m.drunk ? Math.sin(G.time * 0.9) * 0.08 * m.drunk : 0), pi = Gm.camPitch;
     camDir.set(Math.sin(y) * Math.cos(pi), Math.sin(pi), Math.cos(y) * Math.cos(pi));
     camRight.set(-Math.cos(y), 0, Math.sin(y));
-    const side = 0.55 * Math.max(0.6, s);
+    const side = (Gm.side = G.damp(Gm.side == null ? 0.55 : Gm.side, car ? 0 : 0.55, 5, dt)) * Math.max(0.6, s);
     _v2.copy(camT).addScaledVector(camRight, side);
     const desired = new V().copy(_v2).addScaledVector(camDir, -Gm.dist);
     const dv = new V().subVectors(desired, camT); const dl = dv.length(); dv.divideScalar(dl || 1);
@@ -195,7 +210,7 @@
     const tr = G.fx.trauma * G.fx.trauma + m.shake * 0.4;
     if (tr > 0) { cam.position.x += (Math.random() - 0.5) * tr * 0.8; cam.position.y += (Math.random() - 0.5) * tr * 0.8; cam.position.z += (Math.random() - 0.5) * tr * 0.8; }
     cam.rotation.set(pi + (tr > 0 ? (Math.random() - 0.5) * tr * 0.04 : 0), y + Math.PI, m.camRoll + (Gm.bank = G.damp(Gm.bank || 0, p.rag ? 0 : G.clamp((p.vel.x * camRight.x + p.vel.z * camRight.z) * -0.0028, -0.045, 0.045), 7, dt)) + (m.drunk ? Math.sin(G.time * 1.3) * 0.09 * m.drunk : 0));
-    const fov = zoom ? 28 : I.aim ? 55 : 70 + G.clamp((Math.hypot(p.vel.x, p.vel.z) - 5) * 1.1, 0, 14) + (m.drunk ? Math.sin(G.time * 2) * 5 : 0);
+    const fov = zoom ? 28 : I.aim ? 55 : 70 + G.clamp((Math.hypot(p.vel.x, p.vel.z) - 5) * (car ? 0.75 : 1.1), 0, car ? 22 : 14) + (m.drunk ? Math.sin(G.time * 2) * 5 : 0);
     if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = G.damp(cam.fov, fov, 10, dt); cam.updateProjectionMatrix(); G.fx.onResize(); }
     G.camTarget = camT;
   }
@@ -213,7 +228,7 @@
       if (avg > 1 / 46) { good = 0; if (G.pr > G.basePR * 0.8) G.setPixelRatio(G.pr * 0.9); else if (P.on && P.level > 1) P.level--; else if (G.pr > 0.55) G.setPixelRatio(Math.max(0.55, G.pr * 0.88)); else if (P.on && P.level > 0) P.level--; else if (G.renderer.shadowMap.enabled && avg > 1 / 30) shadowSkip = 3; }
       else if (avg < 1 / 56 && ++good >= 4) { good = 0; if (G.pr < G.basePR * 0.8) G.setPixelRatio(Math.min(G.basePR * 0.8, G.pr * 1.08)); else if (P.on && P.level < P.cap) P.level++; else if (G.pr < G.basePR) G.setPixelRatio(Math.min(G.basePR, G.pr * 1.06)); }
     }
-    G.resetMods(); G.chaos.applyMods(G.mods);
+    G.rdt = dt; G.resetMods(); G.life.mods(G.mods); G.chaos.applyMods(G.mods);
     const m = G.mods, sdt = dt * m.timeScale;
     G.time += sdt;
     if (Gm.state === 'play') {
@@ -227,7 +242,7 @@
     } else {
       G.chars.update(sdt); G.phys.update(sdt); G.world.update(sdt);
     }
-    G.fx.update(sdt);
+    G.life.update(sdt, dt); G.fx.update(sdt);
     updateCamera(dt);
     G.updateEnv(dt);
     const css = m.css.trim();

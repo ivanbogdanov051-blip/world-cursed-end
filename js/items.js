@@ -225,8 +225,14 @@
     G.sfx('hit', p, 0.7);
     It.applyMod(it.m.k, it, owner, p, t, d, 1);
   }
-  function hitWorld(owner, it, p, col, d) {
-    G.fx.spark(p, 5, 0xffd8a0, 5, 0.08); G.fx.puff(p, 0x8a8478, 3, 0.25);
+  const _hn = new THREE.Vector3();
+  function hitWorld(owner, it, p, col, d, n) {
+    G.fx.spark(p, 5, 0xffd8a0, 5, 0.08);
+    if (n && !it.b.beam) { _hn.copy(n); G.fx.hole(p, _hn, 0.13 + Math.min(0.25, it.dmg * 0.0035)); }
+    if (n && p.distanceToSquared(G.camera.position) < 3600) { // chips and dust spray away from the surface
+      const bc = col && col.owner ? col.owner.color : 0x77726a, c = new THREE.Color(bc); for (let i = 0; i < 5; i++) G.fx.N.spawn(p.x, p.y, p.z, n.x * (2 + Math.random() * 4) + (Math.random() - 0.5) * 3, n.y * 3 + Math.random() * 3, n.z * (2 + Math.random() * 4) + (Math.random() - 0.5) * 3, c, 0.04 + Math.random() * 0.06, 0.6 + Math.random() * 0.5, 16, 0.3, 0, 1);
+      c.lerp(new THREE.Color(0x9a948a), 0.5); G.fx.N.spawn(p.x, p.y, p.z, n.x * 1.4, n.y + 0.4, n.z * 1.4, c, 0.25, 0.8, -0.1, 2, 0.9, 0.5, 1);
+    } else G.fx.puff(p, 0x8a8478, 3, 0.25);
     if (col && col.owner && col.owner.alive) { const b = col.owner; b.hp -= it.dmg * (it.b.bld ? 2.2 : 0.12); if (b.hp <= 0) G.world.destroyBuilding(b, p.clone()); }
     It.applyMod(it.m.k, it, owner, p, null, d, 1);
   }
@@ -241,7 +247,8 @@
   }
   function hitscan(owner, it, o, d) {
     const b = it.b, maxD = b.rng || 160;
-    const hw = G.world.raycast(o, d, maxD, _rc);
+    const hw = G.world.raycast(o, d, maxD, _rc, true), nrm = _rc.normal;
+    if (G.life && owner) G.life.scare(o, 24, 4);
     let endT = _rc.t;
     const hb = G.phys.raycast(o, d, endT); if (hb) endT = hb.t;
     let hits = [];
@@ -256,7 +263,7 @@
     for (const h of hits) hitChar(owner, it, h.c, o.clone().addScaledVector(d, h.t), d, h.part);
     if (!hits.length || b.pierce) {
       if (hb && hb.t <= _rc.t) { G.phys.damage(hb.b, it.dmg, owner); hb.b.vel.addScaledVector(d, (it.kb || 2) / hb.b.mass); hb.b.sleep = 0; G.fx.spark(end, 6, 0xffe0a0, 6); It.applyMod(it.m.k, it, owner, end, null, d, 1); }
-      else if (hw) hitWorld(owner, it, end, _rc.col, d);
+      else if (hw) { hitWorld(owner, it, end, _rc.col, d, nrm); }
     }
     return end;
   }
@@ -299,7 +306,7 @@
     }
     if (any) G.sfx(b.snd || 'punch', a.pts[6], 1, b.snd === 'pan' ? 1 : 0.9);
     else {
-      const o = a.pts[1].clone(); const hw = G.world.raycast(o, _v3, b.rng || 2.2, _rc);
+      const o = a.pts[1].clone(); const hw = G.world.raycast(o.setY(Math.max(o.y, a.pos.y + 1.6)), _v3, b.rng || 2.2, _rc, true);
       if (hw && _rc.col !== 'ground') { hitWorld(a, it, _rc.point.clone(), _rc.col, _v3); G.sfx('punch', _rc.point, 0.6, 0.7); }
       for (const bd of G.phys.bodies) { if (bd.kind === 'deb' || bd.dead) continue; if (bd.pos.distanceTo(o) < (b.rng || 2.2) + 1) { bd.vel.addScaledVector(_v3, (it.kb || 5) * 1.2 / bd.mass); bd.vel.y += 3; bd.sleep = 0; G.phys.damage(bd, it.dmg * 0.5, a); } }
     }
@@ -451,7 +458,7 @@
       if (hc) { const r = projImpact(pj, pj.p.clone(), null, hc); if (r === true) { It.projs.splice(i, 1); continue; } if (r === 'keep') continue; }
       const segL = PD.subVectors(pj.p, _pp).length();
       let hitW = false;
-      if (segL > 1e-5) { PD.divideScalar(segL); hitW = G.world.raycast(_pp, PD, segL + pj.r, _rc); }
+      if (segL > 1e-5) { PD.divideScalar(segL); hitW = G.world.raycast(_pp, PD, segL + pj.r, _rc, true); }
       if (hitW) {
         const pt = _rc.point.clone().addScaledVector(_rc.normal, pj.r * 0.5);
         const r = projImpact(pj, pt, _rc.normal, null);

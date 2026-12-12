@@ -3,11 +3,15 @@
   const V = THREE.Vector3, Col = THREE.Color;
   const C = G.chars = { list: [], byId: new Map(), seq: 1 };
   // 0 head 1 chest 2 pelvis 3 lElbow 4 lHand 5 rElbow 6 rHand 7 lKnee 8 lFoot 9 rKnee 10 rFoot 11 lShoulder 12 rShoulder 13 lHip 14 rHip  (local +x = left, +z = forward)
-  const REST = [[0, 1.72, 0.02], [0, 1.42, 0], [0, 0.98, 0], [0.25, 1.13, 0], [0.27, 0.86, 0.04], [-0.25, 1.13, 0], [-0.27, 0.86, 0.04], [0.11, 0.53, 0.03], [0.11, 0.08, 0], [-0.11, 0.53, 0.03], [-0.11, 0.08, 0], [0.2, 1.4, 0], [-0.2, 1.4, 0], [0.11, 0.94, 0], [-0.11, 0.94, 0]];
+  // same proportions as the box person in the jetpack game: 0.48 m chest, 0.36 m cube head, two-part limbs
+  const REST = [[0, 1.78, 0.01], [0, 1.42, 0], [0, 0.94, 0], [0.325, 1.2, 0], [0.325, 0.88, 0.02], [-0.325, 1.2, 0], [-0.325, 0.88, 0.02], [0.1, 0.43, 0.01], [0.1, 0.08, 0], [-0.1, 0.43, 0.01], [-0.1, 0.08, 0], [0.325, 1.51, 0], [-0.325, 1.51, 0], [0.1, 0.84, 0], [-0.1, 0.84, 0]];
+  const UA = 0.31, FA = 0.32, TH = 0.41, SH = 0.35;
   const NP = 15;
   const PAIRS = [[1, 0], [11, 3], [3, 4], [12, 5], [5, 6], [13, 7], [7, 8], [14, 9], [9, 10], [1, 11], [1, 12], [11, 12], [2, 13], [2, 14], [13, 14], [1, 2], [11, 13], [12, 14], [11, 14], [12, 13], [0, 11], [0, 12], [1, 13], [1, 14]];
   const CONS = PAIRS.map(([a, b]) => [a, b, Math.hypot(REST[a][0] - REST[b][0], REST[a][1] - REST[b][1], REST[a][2] - REST[b][2])]);
   const PR = [0.17, 0.2, 0.2, 0.08, 0.08, 0.08, 0.08, 0.1, 0.09, 0.1, 0.09, 0.1, 0.1, 0.1, 0.1];
+  const LIM = [[0, 2, 0.6], [11, 4, 0.24], [12, 6, 0.24], [13, 8, 0.3], [14, 10, 0.3], [4, 2, 0.26], [6, 2, 0.26], [7, 9, 0.17], [8, 10, 0.18], [7, 1, 0.55], [9, 1, 0.55], [3, 2, 0.3], [5, 2, 0.3], [4, 0, 0.26], [6, 0, 0.26]];
+  const HINGE = [[13, 7, 8, 1], [14, 9, 10, 1], [11, 3, 4, -1], [12, 5, 6, -1]];
   C.REST = REST;
   const _v = new V(), _v2 = new V(), _v3 = new V(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new V();
   const WHITE = new Col(0xffffff), ICE = new Col(0x9fdcff), BURN = new Col(0xff5a1a), TOX = new Col(0x7cff3a), GOLD = new Col(0xffd447);
@@ -32,10 +36,21 @@
     if (C.boxM) return;
     const cap = 150;
     const box = new THREE.BoxGeometry(1, 1, 1);
-    C.boxM = G.mkInst(box, new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0 }), cap * 10, true);
+    C.boxM = G.mkInst(roundBox(0.07), new THREE.MeshStandardMaterial({ roughness: 0.48, metalness: 0.04 }), cap * 15, true);
     C.eyeM = G.mkInst(box, new THREE.MeshBasicMaterial({ color: 0xffffff }), cap * 2, false);
     for (const m of [C.boxM, C.eyeM]) G.scene.add(m);
   };
+  // unit cube with softened edges
+  function roundBox(r) {
+    const g = new THREE.BoxGeometry(1, 1, 1, 3, 3, 3), p = g.attributes.position, n = g.attributes.normal, h = 0.5 - r, v = new V(), c = new V();
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i); for (const k of ['x', 'y', 'z']) if (Math.abs(v[k]) < 0.4) v[k] = Math.sign(v[k]) * h;
+      c.set(G.clamp(v.x, -h, h), G.clamp(v.y, -h, h), G.clamp(v.z, -h, h)); v.sub(c);
+      const nn = v.lengthSq() > 1e-9 ? v.normalize() : new V().fromBufferAttribute(n, i);
+      n.setXYZ(i, nn.x, nn.y, nn.z); p.setXYZ(i, c.x + nn.x * r, c.y + nn.y * r, c.z + nn.z * r);
+    }
+    return g;
+  }
   C.clear = function () {
     for (const c of C.list) if (c.model) G.scene.remove(c.model);
     C.list.length = 0; C.byId.clear();
@@ -51,7 +66,7 @@
       hp: o.hp || T.hp || 100, maxHp: o.hp || T.hp || 100, speed: o.speed || T.spd || 4.6,
       pts: REST.map(() => new V()), pv: REST.map(() => new V()), old: REST.map(() => new V()), from: REST.map(() => new V()),
       rag: false, ragT: 0, ragMin: 2, blend: 0, onGround: true, air: 0,
-      anim: { phase: Math.random() * 6, spd: 0 }, emote: -1, emoteT: 0, act: null,
+      anim: { phase: Math.random() * 6, spd: 0 }, tiltX: 0, tiltZ: 0, sq: 0, sqv: 0, hy: 0, hp2: 0, fl: new V(), flv: new V(), emote: -1, emoteT: 0, act: null,
       st: { burn: 0, frozen: 0, poison: 0, glue: 0, shrink: 0, grow: 0, invis: 0, shield: 0, dance: 0, flee: 0, stun: 0, lowgrav: 0, spring: 0, fast: 0 },
       wish: new V(), wantSpeed: 0, wantJump: false, jumpHeld: false,
       ai: { retarget: 0, target: null, cd: Math.random(), wt: 0, wdir: Math.random() * 6, stuckT: 0, side: 1, sideT: 0, strafe: Math.random() < 0.5 ? 1 : -1, lastPos: new V() },
@@ -60,10 +75,10 @@
     };
     const pick = a => Array.isArray(a) ? a[Math.floor(Math.random() * a.length)] : a;
     const cols = o.colors || {};
-    // everyone is built from cubes in one colour: lighter head, darker legs
+    // everyone is one colour, with darker hands and feet
     const base = new Col(cols.shirt != null ? cols.shirt : T.shirt != null ? T.shirt : pick(T.z ? T.skin : BRIGHT));
     const tone = f => base.clone().multiplyScalar(f);
-    c.col = [f2(base, 0.22), base, tone(0.5), tone(0.34), tone(0.8), new Col(cols.eye != null ? cols.eye : T.eye != null ? T.eye : 0x101010)];
+    c.col = [base.clone(), base, base.clone(), tone(0.5), tone(0.5), new Col(cols.eye != null ? cols.eye : T.eye != null ? T.eye : 0x15171a)];
     c.tc = c.col.map(x => x.clone());
     setPoseNow(c);
     C.list.push(c); C.byId.set(c.id, c);
@@ -78,6 +93,7 @@
   };
   C.count = team => { let n = 0; for (const c of C.list) if (c.team === team && !c.dead) n++; return n; };
   C.remove = function (c) {
+    if (c.car) { c.car.pilot = null; c.car.inp = null; c.car = null; }
     c.removed = true; const i = C.list.indexOf(c); if (i >= 0) C.list.splice(i, 1); C.byId.delete(c.id);
     if (c.model) { G.scene.remove(c.model); c.model = null; }
     if (c.hold) { if (c.hold.heldBy === c) c.hold.heldBy = null; c.hold = null; }
@@ -87,11 +103,22 @@
   // ---------------- poses ----------------
   const L = REST.map(a => new V());
   const UPPER = [0, 1, 3, 4, 5, 6, 11, 12];
-  function arm(side, ex, ey, ez, hx, hy, hz) { const s = side ? -1 : 1, e = side ? 5 : 3, h = side ? 6 : 4; L[e].set(ex * s, ey, ez); L[h].set(hx * s, hy, hz); }
+  // poses were drawn around a narrow shoulder, so shift them onto the real one; solveLimbs() then fixes the bone lengths
+  function arm(side, ex, ey, ez, hx, hy, hz) { const s = side ? -1 : 1, e = side ? 5 : 3, h = side ? 6 : 4, w = G.clamp(hx / 0.25, -1, 1); L[e].set((ex + 0.11) * s, ey + 0.1, ez); L[h].set((hx + 0.11 * w) * s, hy + 0.1, hz); }
+  function swingArm(side, th, bend, out) { const s = side ? -1 : 1, e = side ? 5 : 3, h = side ? 6 : 4, r = L[side ? 12 : 11]; L[e].set(r.x + out * s, r.y - UA * Math.cos(th), r.z + UA * Math.sin(th)); L[h].set(L[e].x - s * 0.05 * bend, L[e].y - FA * Math.cos(th + bend), L[e].z + FA * Math.sin(th + bend)); }
+  const _d = new V(), _p2 = new V();
+  function ik(a, m, b, l1, l2, pz) {
+    _d.subVectors(L[b], L[a]); let d = _d.length(); if (d < 1e-4) { _d.set(0, -1, 0); d = 0.3; } else _d.divideScalar(d);
+    d = G.clamp(d, 0.16, l1 + l2 - 0.002);
+    const x = (l1 * l1 - l2 * l2 + d * d) / (2 * d), h = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+    _p2.subVectors(L[m], L[a]); _p2.z += pz; _p2.addScaledVector(_d, -_p2.dot(_d)); if (_p2.lengthSq() < 1e-6) _p2.set(0, 0, Math.sign(pz)); _p2.normalize();
+    L[m].copy(L[a]).addScaledVector(_d, x).addScaledVector(_p2, h); L[b].copy(L[a]).addScaledVector(_d, d);
+  }
+  function solveLimbs() { ik(11, 3, 4, UA, FA, -0.06); ik(12, 5, 6, UA, FA, -0.06); ik(13, 7, 8, TH, SH, 0.12); ik(14, 9, 10, TH, SH, 0.12); }
   function leg(side, kx, ky, kz, fx, fy, fz) { const s = side ? -1 : 1, k = side ? 9 : 7, f = side ? 10 : 8; L[k].set(kx * s, ky, kz); L[f].set(fx * s, fy, fz); }
   function shift(dx, dy, dz, all) { const idx = all ? null : UPPER; if (all) for (const p of L) { p.x += dx; p.y += dy; p.z += dz; } else for (const i of idx) { L[i].x += dx; L[i].y += dy; L[i].z += dz; } }
   function lean(a) { const cs = Math.cos(a), sn = Math.sin(a); for (const i of UPPER) { const dy = L[i].y - 0.98, dz = L[i].z; L[i].z = dz * cs + dy * sn; L[i].y = 0.98 + dy * cs - dz * sn; } }
-  function pitchArms(a) { const cs = Math.cos(a), sn = Math.sin(a); for (const i of [3, 4, 5, 6]) { const dy = L[i].y - 1.38, dz = L[i].z; L[i].y = 1.38 + dy * cs + dz * sn; L[i].z = dz * cs - dy * sn; } }
+  function pitchArms(a) { const cs = Math.cos(a), sn = Math.sin(a); for (const i of [3, 4, 5, 6]) { const dy = L[i].y - 1.5, dz = L[i].z; L[i].y = 1.5 + dy * cs + dz * sn; L[i].z = dz * cs - dy * sn; } }
   const env = k => k < 0.4 ? k / 0.4 : Math.max(0, 1 - (k - 0.4) / 0.6);
   const EMOTES = C.EMOTES = [
     ['Wave', t => arm(1, 0.32, 1.58, 0.05, 0.36 + Math.sin(t * 9) * 0.13, 1.9, 0.1)],
@@ -139,19 +166,25 @@
     const a = c.anim, s = a.spd / Math.max(0.5, c.scale), t = G.time + c.seed;
     const walk = G.clamp(s / 2, 0, 1), run = G.clamp((s - 3) / 4, 0, 1), ph = a.phase;
     L[1].y += Math.sin(t * 2) * 0.008; L[0].y += Math.sin(t * 2) * 0.01;
+    const sw0 = Math.sin(t * 0.6) * 0.012; L[1].x += sw0; L[0].x += sw0 * 1.4; L[2].x += sw0 * 0.6;
     if (!c.onGround && c.air > 0.15 && !c.T.ghost) {
-      leg(0, 0.13, 0.62, 0.25, 0.13, 0.3, 0.12); leg(1, 0.12, 0.55, 0.1, 0.13, 0.22, -0.12);
-      arm(0, 0.36, 1.42, 0, 0.46, 1.68, 0.05); arm(1, 0.36, 1.42, 0, 0.46, 1.68, 0.05);
+      const up = c.vel.y > 0, fl = G.clamp(-c.vel.y / 14, 0, 1), w = Math.sin(t * 11) * 0.12 * fl;
+      if (up) { leg(0, 0.12, 0.62, 0.3, 0.12, 0.34, 0.12); leg(1, 0.12, 0.45, 0.05, 0.12, 0.14, -0.2); swingArm(0, -0.9, 0.9, 0.1); swingArm(1, 1.3, 1.1, 0.08); }
+      else { leg(0, 0.14, 0.55, 0.22 + w, 0.15, 0.2, 0.12 + w); leg(1, 0.14, 0.5, 0.1 - w, 0.15, 0.14, -0.1 - w); arm(0, 0.36 + fl * 0.1, 1.35 + fl * 0.15 + w, 0.02, 0.5, 1.5 + fl * 0.3 + w, 0.08); arm(1, 0.36 + fl * 0.1, 1.35 + fl * 0.15 - w, 0.02, 0.5, 1.5 + fl * 0.3 - w, 0.08); lean(0.1); }
     } else if (walk > 0.02) {
-      const st = 0.24 + run * 0.32 + G.clamp((s - 7) / 8, 0, 1) * 0.12, sw = Math.sin(ph), cw = Math.cos(ph);
-      L[8].z = sw * st; L[8].y = 0.08 + Math.max(0, cw) * 0.2 * walk; L[7].z = sw * st * 0.5 + 0.08 * walk + Math.max(0, cw) * 0.12; L[7].y = 0.53 + Math.max(0, cw) * 0.07;
-      L[10].z = -sw * st; L[10].y = 0.08 + Math.max(0, -cw) * 0.2 * walk; L[9].z = -sw * st * 0.5 + 0.08 * walk + Math.max(0, -cw) * 0.12; L[9].y = 0.53 + Math.max(0, -cw) * 0.07;
-      const as = 0.2 * walk + 0.22 * run;
-      L[4].z = -sw * as + 0.04; L[3].z = -sw * as * 0.5; L[6].z = sw * as + 0.04; L[5].z = sw * as * 0.5;
-      if (run > 0.2) { L[4].y += 0.17 * run; L[6].y += 0.17 * run; L[4].z += 0.1 * run; L[6].z += 0.1 * run; }
-      lean(0.13 * run + 0.03 * walk + G.clamp((s - 7) / 8, 0, 1) * 0.14);
-      const bob = Math.abs(Math.cos(ph)) * 0.05 * walk; for (const i of UPPER) L[i].y -= bob; L[2].y -= bob; L[13].y -= bob; L[14].y -= bob;
-    }
+      const st = (0.2 + 0.18 * walk + run * 0.16), duty = G.lerp(0.62, 0.36, run), lift = (0.1 + 0.3 * run) * walk, sn = Math.sin(ph), cs2 = Math.cos(ph * 2);
+      for (let q = 0; q < 2; q++) {
+        let k = (ph / 6.28318 + q * 0.5) % 1; if (k < 0) k += 1; let z, y = 0.08;
+        if (k < duty) z = G.lerp(st, -st * 1.05, k / duty); else { k = (k - duty) / (1 - duty); const e = k * k * (3 - 2 * k); z = G.lerp(-st * 1.05, st, e); y += Math.sin(Math.PI * Math.min(1, k * 1.05)) * lift * (1 + (1 - k) * 0.7 * run); }
+        leg(q, 0.1 - 0.03 * run, 0.5, 0.2, 0.1 - 0.04 * run, y, z);
+      }
+      // hips and shoulders twist against each other, arms swing from the shoulder
+      const tw = Math.cos(ph) * (0.1 + 0.16 * run) * walk; for (const [i, k] of [[11, -1], [12, -1], [13, 0.6], [14, 0.6]]) L[i].z += (L[i].x > 0 ? 1 : -1) * tw * k * Math.abs(L[i].x) * 1.6;
+      const a0 = Math.cos(ph) * (0.42 * walk + 0.62 * run), bend = 0.22 + 1.35 * run; swingArm(0, -a0 + 0.1 * run, bend, 0.02 + 0.05 * run); swingArm(1, a0 + 0.1 * run, bend, 0.02 + 0.05 * run);
+      const bob = (0.02 + 0.045 * run) * walk * (1 + cs2 * 0.9) + 0.03 * run; for (const i of UPPER) L[i].y -= bob; L[2].y -= bob; L[13].y -= bob; L[14].y -= bob;
+      lean(0.1 * run + 0.03 * walk + G.clamp((s - 7) / 8, 0, 1) * 0.12); L[0].x += sn * 0.008;
+    } else { const br = Math.sin(t * 2) * 0.03; swingArm(0, 0.04 + br, 0.2, 0.03); swingArm(1, 0.04 - br, 0.2, 0.03); }
+    if (c.sq > 0.004) { const k = Math.min(0.42, c.sq); for (const i of UPPER) { L[i].y -= k; L[i].z += k * 0.25; } L[2].y -= k; L[13].y -= k; L[14].y -= k; }
     if (c.T.z && c.emote < 0) { arm(0, 0.22, 1.38, 0.28, 0.22, 1.36, 0.6); arm(1, 0.22, 1.38, 0.28, 0.22, 1.36, 0.6); L[0].x += 0.05; lean(0.12); }
     else if (c.hold) { arm(0, 0.25, 1.42, 0.3, 0.15, 1.52, 0.55); arm(1, 0.25, 1.42, 0.3, 0.15, 1.52, 0.55); }
     else if (c.held != null && c.emote < 0) {
@@ -162,7 +195,24 @@
     if (c.act) { const A = ACTS[c.act.k]; if (A) A.p(Math.min(1, c.act.t / A.d)); }
     const em = c.st.dance > 0 ? 1 : c.emote;
     if (em >= 0 && !c.act) EMOTES[em][1](G.time - c.emoteT);
+    if (c.fl.lengthSq() > 1e-5) for (const i of UPPER) { const k = i === 0 ? 1.5 : 1; L[i].x += c.fl.x * k; L[i].z += c.fl.z * k; }
+    solveLimbs();
+    if (c.tiltX || c.tiltZ) for (const p of L) { p.x += p.y * c.tiltX; p.z += p.y * c.tiltZ; }
   }
+  // weight: lean into acceleration, knees absorb landings, hits knock the upper body back, eyes follow what matters
+  function feel(c, dt) {
+    const cy = Math.cos(c.yaw), sy = Math.sin(c.yaw), pv = c._pv || (c._pv = c.vel.clone()), k = 1 / Math.max(dt, 1e-3);
+    const ax = G.clamp((c.vel.x - pv.x) * k, -60, 60), az = G.clamp((c.vel.z - pv.z) * k, -60, 60); pv.copy(c.vel);
+    const on = c.onGround ? 1 : 0.3;
+    c.tiltX = G.damp(c.tiltX, G.clamp((ax * cy - az * sy) * 0.006, -0.22, 0.22) * on, 9, dt); c.tiltZ = G.damp(c.tiltZ, G.clamp((ax * sy + az * cy) * 0.005, -0.25, 0.2) * on, 9, dt);
+    c.sqv += (-c.sq * 170 - c.sqv * 17) * dt; c.sq += c.sqv * dt;
+    c.flv.addScaledVector(c.fl, -260 * dt).multiplyScalar(Math.max(0, 1 - 16 * dt)); c.fl.addScaledVector(c.flv, dt); if (c.fl.lengthSq() > 0.09) c.fl.setLength(0.3);
+    let hy = 0, hp = 0; const t = c.ai.target && !c.ai.target.removed ? c.ai.target : c.lookAt && !c.lookAt.removed ? c.lookAt : null;
+    if (c === G.player) { hy = G.game.camYaw - c.yaw; hp = G.game.camPitch; } else if (t) { const dx = t.pts[0].x - c.pts[0].x, dz = t.pts[0].z - c.pts[0].z; hy = Math.atan2(dx, dz) - c.yaw; hp = Math.atan2(t.pts[0].y - c.pts[0].y, Math.hypot(dx, dz)); } else hy = Math.sin(G.time * 0.5 + c.seed) * 0.5;
+    while (hy > Math.PI) hy -= 6.28319; while (hy < -Math.PI) hy += 6.28319; if (Math.abs(hy) > 2.2) hy = 0;
+    c.hy = G.damp(c.hy, G.clamp(hy, -1.15, 1.15), 9, dt); c.hp2 = G.damp(c.hp2, G.clamp(hp, -0.6, 0.6), 9, dt);
+  }
+  C.feel = feel;
   function placePose(c, dt) {
     animPose(c);
     const s = c.scale, y = c.yaw + c.yawOff, cy = Math.cos(y), sy = Math.sin(y), P = c.pts;
@@ -182,6 +232,7 @@
   // ---------------- ragdoll ----------------
   C.ragdoll = function (c, minT) {
     if (c.kind === 'remote') return;
+    if (c.car) { if (!c.dead) return; G.phys.exitCar(c); }
     if (!c.rag) { c.rag = true; c.ragT = 0; c.blend = 0; c.emote = -1; c.act = null; }
     c.ragMin = Math.max(c.ragMin && c.rag && c.ragT < c.ragMin ? c.ragMin - c.ragT : 0, minT == null ? 1.8 : minT); c.ragT = 0;
     if (c.hold) C.release(c, 0);
@@ -190,6 +241,7 @@
     if (c.kind === 'remote' || c.removed) return;
     if (c.st.shield > 0 && c.team !== 'enemy') { v = _v3.copy(v).multiplyScalar(0.2); rag = false; }
     if (rag) C.ragdoll(c, minT);
+    if (c.car) return;
     if (c.rag) { for (let i = 0; i < NP; i++) c.pv[i].addScaledVector(v, i === idx ? 1.6 : 1); }
     else c.vel.add(v);
   };
@@ -215,8 +267,13 @@
         const diff = (len - cn[2] * s) / len * 0.5;
         a.addScaledVector(_v, diff); b.addScaledVector(_v, -diff);
       }
+      // joints stop folding flat or inside out
+      for (const q of LIM) { const a = P[q[0]], b = P[q[1]], m = q[2] * s; _v.subVectors(b, a); const l2 = _v.lengthSq(); if (l2 < m * m && l2 > 1e-8) { const l = Math.sqrt(l2), df = (l - m) / l * 0.5; a.addScaledVector(_v, df); b.addScaledVector(_v, -df); } }
       for (let i = 0; i < NP; i++) { const r = PR[i] * s; if (P[i].y < r) P[i].y = r; }
     }
+    // knees only bend forward, elbows only backward
+    _v.subVectors(P[11], P[12]); _v2.subVectors(P[1], P[2]); _v3.crossVectors(_v, _v2).normalize();
+    for (const [a, m, b, sg] of HINGE) { _v.addVectors(P[a], P[b]).multiplyScalar(0.5).sub(P[m]); const w = _v.dot(_v3) * sg; if (w > 0) { P[m].addScaledVector(_v3, w * sg * 0.5); P[a].addScaledVector(_v3, -w * sg * 0.25); P[b].addScaledVector(_v3, -w * sg * 0.25); } }
     for (const i of [0, 1, 2, 4, 6, 8, 10]) G.world.sphereCollide(P[i], PR[i] * s * 1.1, null);
     const fr = Math.min(1, 0.25 * G.mods.friction);
     for (let i = 0; i < NP; i++) {
@@ -243,6 +300,7 @@
     if (c.st.shield > 0) { G.fx.spark(c.pts[1], 4, 0x66ccff, 5); return; }
     if (src && src.team === 'ally' && c.team === 'player') return;
     c.hp -= dmg; c.flash = 0.1; c.lastSrc = src;
+    if (src && src.pos && dmg > 2) { const a = Math.atan2(c.pos.x - src.pos.x, c.pos.z - src.pos.z) - c.yaw, f = Math.min(6, 1.5 + dmg * 0.12); c.flv.x += Math.sin(a) * f; c.flv.z += Math.cos(a) * f; }
     if (c === G.player) { G.ui.hurt(dmg); G.fx.shake(Math.min(0.35, dmg / 70)); }
     if (src === G.player && c !== G.player) G.ui.hitMark(c.hp <= 0);
     if (c.T.z && Math.random() < 0.3) G.sfx('growl', c.pts[0], 0.6, c.scale > 2 ? 0.5 : 1);
@@ -295,7 +353,7 @@
   };
   C.bodyHit = function (b, speed) {
     for (const c of C.list) {
-      if (c.removed || c.kind === 'remote') continue;
+      if (c.removed || c.kind === 'remote' || c.car) continue;
       const d = c.pts[1].distanceTo(b.pos); if (d > b.r + 0.6 * c.scale) continue;
       if (b.kind === 'car') { _v.subVectors(c.pts[2], b.pos).applyQuaternion(_q.copy(b.q).conjugate()); if (Math.abs(_v.x) > b.half.x + 0.35 * c.scale || Math.abs(_v.z) > b.half.z + 0.45 * c.scale || Math.abs(_v.y) > b.half.y + 0.5 * c.scale) continue; }
       const last = c.hitBy.get(b) || 0; if (G.time - last < 0.6) continue;
@@ -353,8 +411,17 @@
     return out;
   }
   C.frontTargets = frontTargets;
+  // kicks and shoves also hit bins, cars, barrels and windows
+  function hitThings(c, k) {
+    const f = { kick: 9, push: 8, uppercut: 7, headbutt: 5, tackle: 11, slap: 3, trip: 4, swipe: 5 }[k]; if (!f) return;
+    _v.set(Math.sin(c.yaw), 0, Math.cos(c.yaw)); let any = false;
+    for (const b of G.phys.bodies) { if (b.dead || b === c.car) continue; _v2.subVectors(b.pos, c.pts[1]); const dy = _v2.y; _v2.y = 0; const d = _v2.length(); if (d > (b.kind === 'car' ? 2.9 : 1.9) * c.scale || Math.abs(dy) > 2 * c.scale || (d > 0.3 && _v2.dot(_v) / d < 0.4)) continue; const q = f * c.scale / Math.sqrt(b.mass); b.vel.addScaledVector(_v, q); b.vel.y += q * 0.45; b.av.set(_v.z * q * 0.7, rnd(2), -_v.x * q * 0.7); b.sleep = 0; if (b.kind !== 'deb') { G.phys.damage(b, f * 1.2 * c.scale, c); any = true; } }
+    _v3.copy(c.pts[1]).setY(c.pos.y + 1.6 * c.scale); if (c.team !== 'enemy' || Math.random() < 0.5) G.world.raycast(_v3, _v2.copy(_v), 1.7 * c.scale, _rc, true);
+    if (any) G.sfx('metal', c.pts[1], 0.5, 0.8);
+  }
+  const rnd = s => (Math.random() - 0.5) * 2 * s;
   function resolveAct(c) {
-    const A = ACTS[c.act.k], k = c.act.k;
+    const A = ACTS[c.act.k], k = c.act.k; if (c.kind !== 'remote') hitThings(c, k);
     if (c.act.cb) { c.act.cb(c); return; }
     if (c.kind === 'remote') return;
     if (k === 'swing' || k === 'throw' || k === 'use') return;
@@ -373,6 +440,7 @@
     const self = t === G.player || t.kind !== 'remote';
     const P = (f, up, rag, minT, idx) => { if (self) C.push(t, _v2.set(fx * f * s, up * s, fz * f * s), rag, minT, idx); };
     switch (k) {
+      case 'car': C.damage(t, Math.min(70, 12 + (a.carNet ? Math.abs(a.carNet.vf) * 2 : 20)), a); P(13, 7, true, 2.2); G.sfx('punch', t.pts[1], 1.2, 0.6); break;
       case 'kick': C.damage(t, 12 * s, a); P(9, 4, true, 1.6); G.sfx('punch', t.pts[1]); G.fx.puff(t.pts[1], 0xcccccc, 6); break;
       case 'push': C.damage(t, 2, a); P(8, 2.5, true, 1.2); G.sfx('punch', t.pts[1], 0.6, 1.3); break;
       case 'slap': C.damage(t, 5, a); if (self) C.push(t, _v2.set(fz * 5, 1.5, -fx * 5), true, 0.9, 0); G.sfx('slap', t.pts[0]); break;
@@ -428,9 +496,23 @@
     if (c.st.frozen > 0 || c.st.stun > 0 || (G.mods.enemyFreeze && c.team === 'enemy')) return;
     a.retarget -= dt; a.cd -= dt;
     if (c.team === 'neutral') {
-      if (a.retarget <= 0) { a.retarget = 0.8; a.threat = C.nearest(c.pos, 16, o => o.team === 'enemy' && !o.dead); }
-      if (a.threat && !a.threat.removed) { _v.subVectors(c.pos, a.threat.pos).setY(0).normalize(); c.wish.copy(_v); c.wantSpeed = 3; }
-      else { a.wt -= dt; if (a.wt <= 0) { a.wt = 3 + Math.random() * 5; a.wdir = Math.random() * 6.28; } c.wish.set(Math.sin(a.wdir), 0, Math.cos(a.wdir)); c.wantSpeed = 0.7; }
+      if (a.retarget <= 0) { a.retarget = 0.5; a.threat = C.nearest(c.pos, 16, o => o.team === 'enemy' && !o.dead); const n = C.nearest(c.pos, 5, o => o.team === 'player' && !o.dead); c.lookAt = n; }
+      if (a.threat && !a.threat.removed) { c.scared = Math.max(c.scared || 0, 2); c.from0 = a.threat.pos; }
+      if (c.scared > 0) { // run for it, arms up
+        c.scared -= dt; c.emote = -1; a.idle = 0; _v.subVectors(c.pos, c.from0 || G.danger.p).setY(0); if (_v.lengthSq() < 0.01) _v.set(1, 0, 0); _v.normalize(); c.wish.copy(_v); c.wantSpeed = 3.1 + (c.seed % 1);
+      } else if (a.idle > 0) { a.idle -= dt; if (a.idle <= 0) c.emote = -1; }
+      else { // stroll from corner to corner, stop now and then
+        const W = G.world, B = 40, j = (c.seed % 1) * 0.5 + 10.5;
+        if (!a.wp) { a.bi = G.clamp(Math.floor((c.pos.x + W.half) / B), 0, W.N - 1); a.bj = G.clamp(Math.floor((c.pos.z + W.half) / B), 0, W.N - 1); a.cn = Math.floor(Math.random() * 4); a.wp = new V(); a.cw = Math.random() < 0.5 ? 1 : 3; a.set = true; }
+        if (a.set) { const ox = a.cn === 0 || a.cn === 3 ? j : 50 - j, oz = a.cn < 2 ? j : 50 - j; a.wp.set(-W.half + a.bi * B + ox, 0, -W.half + a.bj * B + oz); a.set = false; a.wt = 0; }
+        _v.subVectors(a.wp, c.pos).setY(0); const d = _v.length(); a.wt += dt;
+        if (d < 1 || a.wt > 28) {
+          a.set = true; const r = Math.random();
+          if (r < 0.3) { const e = a.cn; if ((e === 1 || e === 2) && a.bi < W.N - 1 && Math.random() < 0.5) { a.bi++; a.cn = e === 1 ? 0 : 3; } else if ((e === 2 || e === 3) && a.bj < W.N - 1) { a.bj++; a.cn = e === 2 ? 1 : 0; } else if ((e === 0 || e === 3) && a.bi > 0) { a.bi--; a.cn = e === 0 ? 1 : 2; } else a.cn = (e + a.cw) % 4; }
+          else a.cn = (a.cn + a.cw) % 4;
+          if (r > 0.6) { a.idle = 2 + Math.random() * 5; if (Math.random() < 0.6) C.startEmote(c, G.pick([0, 7, 13, 18, 18])); }
+        } else { c.wish.copy(_v.divideScalar(d)); c.wantSpeed = 0.75 + (c.seed % 1) * 0.35; }
+      }
     } else {
       if (a.retarget <= 0) { a.retarget = 0.4 + Math.random() * 0.4; a.target = findTarget(c); }
       const t = a.target && !a.target.removed && !a.target.dead ? a.target : null;
@@ -464,8 +546,8 @@
   }
 
   // ---------------- movement ----------------
-  const DUST = new Col(0x8f887c);
-  C.stride = v => Math.min(v, 4) * 2.3 + Math.max(0, v - 4) * 0.95; // steps get longer, not just quicker
+  const DUST = new Col(0x8f887c), SPL = new Col(0xa9bac6);
+  C.stride = v => Math.min(v, 2.5) * 3.5 + Math.max(0, v - 2.5) * 0.85; // steps get longer, not just quicker
   function move(c, dt) {
     const m = G.mods, s = c.scale, st = c.st;
     const isP = c.team === 'player';
@@ -498,14 +580,16 @@
     }
     if (g && !c.onGround) {
       const imp = -vy0;
-      if (imp > 9 && c === G.player) G.sfx('land', null, 0.5);
+      if (imp > 3) c.sqv += Math.min(5.5, imp * 0.32);
+      if (imp > 9 && c === G.player) { G.sfx('land', null, 0.5); G.fx.dust(c.pos, 3, 0.7); }
       if (imp > 21 && !(m.bounce > 0)) { C.damage(c, (imp - 21) * 2.5, null); if (imp > 26) C.ragdoll(c, 1.5); G.fx.dust(c.pos, 6, 1.2); }
     }
     c.onGround = g; c.air = g ? 0 : c.air + dt;
     if (m.lava > 0 && g && c.pos.y < 0.15 && c.team !== 'enemy') { c.st.burn = Math.max(c.st.burn, 1); C.damage(c, 14 * dt * m.lava, null); }
     const lim = G.world.half + 140; c.pos.x = G.clamp(c.pos.x, -lim, lim); c.pos.z = G.clamp(c.pos.z, -lim, lim);
     const hs = Math.hypot(c.vel.x, c.vel.z);
-    c.anim.spd = hs; c.anim.phase += dt * C.stride(hs / Math.max(0.5, s));
+    const ph0 = c.anim.phase; c.anim.spd = hs; c.anim.phase += dt * C.stride(hs / Math.max(0.5, s));
+    if (g && hs > 1 && Math.floor(ph0 / Math.PI) !== Math.floor(c.anim.phase / Math.PI) && (c === G.player || c.pos.distanceToSquared(G.camera.position) < 400)) { const wet = G.env.wet > 0.4 && c.pos.y < 0.1; G.sfx(wet ? 'stepwet' : s > 2 ? 'land' : 'step', c === G.player ? null : c.pos, (c === G.player ? 0.16 : 0.3) * Math.min(1.5, 0.5 + hs / 12), 1 / Math.sqrt(s)); if (wet && hs > 4) for (let i = 0; i < 5; i++) G.fx.N.spawn(c.pos.x, 0.05, c.pos.z, (Math.random() - 0.5) * 3, 1.5 + Math.random() * 1.5, (Math.random() - 0.5) * 3, SPL, 0.05, 0.35, 14, 0, 0.05, 0.7); }
     if (isP && g && hs > 8 && Math.random() < dt * 9) G.fx.N.spawn(c.pos.x, 0.08 + c.pos.y, c.pos.z, -c.vel.x * 0.1, 0.5, -c.vel.z * 0.1, DUST, 0.35, 0.6, -0.1, 1, 0.9, 0.22, 1);
   }
 
@@ -541,6 +625,9 @@
       if (c.kind === 'npc' && !c.dead && !c.rag) think(c, dt);
       if (c.act) { c.act.t += dt; const A = ACTS[c.act.k]; if (!c.act.done && c.act.t >= A.h) { c.act.done = true; resolveAct(c); } if (c.act && c.act.t >= A.d) c.act = null; }
       c.yawOff = (c.emote === 16 && !c.act) ? (G.time - c.emoteT) * 12 : 0;
+      if (c.car) { // sitting in a car: the car moves us
+        const b = c.car; if (b.dead || c.dead || b.burnt) G.phys.exitCar(c); else { c.pos.set(b.pos.x, b.pos.y - 0.55, b.pos.z); c.vel.copy(b.vel); c.yaw = G.phys.yawOf(b); c.anim.spd = 0; c.onGround = true; c.air = 0; c.rag = false; c._pv = null; placePose(c, dt); continue; }
+      }
       if (c.rag) {
         c.ragT += dt;
         const n = dt > 1 / 45 ? 2 : 1;
@@ -555,16 +642,16 @@
         if (c.heldBy && (c.heldBy.removed || c.heldBy.rag || c.heldBy.dead || (c.heldBy.kind !== 'remote' && c.heldBy.hold !== c))) { c.heldBy = null; c.ragMin = 0.8; c.ragT = 0; }
       } else {
         move(c, dt);
-        if (c.blend > 0) c.blend = Math.max(0, c.blend - dt * 2.5);
-        placePose(c, dt);
+        if (c.blend > 0) c.blend = Math.max(0, c.blend - dt * 2.2);
+        feel(c, dt); placePose(c, dt);
       }
     }
     // separation
     const L2 = C.list;
     for (let i = 0; i < L2.length; i++) {
-      const a = L2[i]; if (a.rag || a.removed || a.T.ghost) continue;
+      const a = L2[i]; if (a.rag || a.removed || a.T.ghost || a.car) continue;
       for (let j = i + 1; j < L2.length; j++) {
-        const b = L2[j]; if (b.rag || b.removed || b.T.ghost) continue;
+        const b = L2[j]; if (b.rag || b.removed || b.T.ghost || b.car) continue;
         const dx = b.pos.x - a.pos.x, dz = b.pos.z - a.pos.z, r = 0.32 * (a.scale + b.scale), d2 = dx * dx + dz * dz;
         if (d2 >= r * r || d2 < 1e-6 || Math.abs(a.pos.y - b.pos.y) > 1.5) continue;
         const d = Math.sqrt(d2), k = (r - d) / d * 0.5;
@@ -577,8 +664,8 @@
   // ---------------- render ----------------
   const tc = [new Col(), new Col(), new Col(), new Col(), new Col(), new Col()];
   const tUp = new V(), tLat = new V(), tFw = new V(), tHy = new V(), tHc = new V(), tA = new V(), tB = new V(), tFf = new V(), tLx = new V(), tFy = new V();
-  // [from, to, thickness, colour, sideways offset, extra length]
-  const CUBES = [[11, 3, 0.19, 1, 0.1, 0.05], [3, 4, 0.175, 0, 0.1, 0.08], [12, 5, 0.19, 1, -0.1, 0.05], [5, 6, 0.175, 0, -0.1, 0.08], [13, 7, 0.22, 2, 0.005, 0.06], [7, 8, 0.205, 3, 0.005, 0.08], [14, 9, 0.22, 2, -0.005, 0.06], [9, 10, 0.205, 3, -0.005, 0.08]];
+  // [from, to, width, length, depth, centre from joint, then the darker hand or foot: width, height, depth, distance from joint, forward offset]
+  const CUBES = [[11, 3, 0.16, 0.34, 0.17, 0.14], [3, 4, 0.14, 0.34, 0.15, 0.16, 0.16, 0.13, 0.17, 0.33, 0], [12, 5, 0.16, 0.34, 0.17, 0.14], [5, 6, 0.14, 0.34, 0.15, 0.16, 0.16, 0.13, 0.17, 0.33, 0], [13, 7, 0.18, 0.42, 0.21, 0.2], [7, 8, 0.16, 0.4, 0.18, 0.2, 0.18, 0.12, 0.3, 0.37, 0.05], [14, 9, 0.18, 0.42, 0.21, 0.2], [9, 10, 0.16, 0.4, 0.18, 0.2, 0.18, 0.12, 0.3, 0.37, 0.05]];
   function basis(x, y, z, sx, sy, sz, px, py, pz) { const e = _m.elements; e[0] = x.x * sx; e[1] = x.y * sx; e[2] = x.z * sx; e[3] = 0; e[4] = y.x * sy; e[5] = y.y * sy; e[6] = y.z * sy; e[7] = 0; e[8] = z.x * sz; e[9] = z.y * sz; e[10] = z.z * sz; e[11] = 0; e[12] = px; e[13] = py; e[14] = pz; e[15] = 1; return e; }
   function setI(mesh, i, e, color) { mesh.instanceMatrix.array.set(e, i * 16); color.toArray(mesh.instanceColor.array, i * 3); }
   C.render = function () {
@@ -588,7 +675,7 @@
       if (c.removed) continue;
       if (ti >= 150) break;
       const far = c.pts[2].distanceToSquared(cam) > 160000;
-      if ((c.st.invis > 0 && c !== G.player) || far) { if (c.model) c.model.visible = false; continue; }
+      if ((c.st.invis > 0 && c !== G.player) || far || c.car || c.carNet) { if (c.model) c.model.visible = false; continue; }
       const P = c.pts, s = c.scale;
       for (let k = 0; k < 6; k++) {
         tc[k].copy(c.col[k]);
@@ -605,23 +692,26 @@
       tUp.subVectors(P[1], P[2]); const th = tUp.length() || 1; tUp.divideScalar(th);
       tLat.subVectors(P[11], P[12]); tLat.addScaledVector(tUp, -tLat.dot(tUp)); if (tLat.lengthSq() < 1e-8) tLat.set(1, 0, 0); tLat.normalize();
       tFw.crossVectors(tLat, tUp);
-      setI(C.boxM, bi++, basis(tLat, tUp, tFw, 0.42 * s, th + 0.2 * s, 0.25 * s, (P[1].x + P[2].x) / 2 + tUp.x * 0.03 * s, (P[1].y + P[2].y) / 2 + tUp.y * 0.03 * s, (P[1].z + P[2].z) / 2 + tUp.z * 0.03 * s), tc[1]);
-      for (const [a, b, w, ci, off, ex] of CUBES) {
-        tA.subVectors(P[b], P[a]); const len = tA.length(); if (len < 1e-4) continue; tA.divideScalar(len);
-        const q = Math.abs(tA.dot(tLat)) < 0.85 ? tLat : tFw; // pick a stable sideways axis
-        tB.copy(q).addScaledVector(tA, -q.dot(tA)).normalize(); tFf.crossVectors(tB, tA);
-        setI(C.boxM, bi++, basis(tB, tA, tFf, w * s, len + ex * s, w * s, (P[a].x + P[b].x) / 2 + tLat.x * off * s, (P[a].y + P[b].y) / 2 + tLat.y * off * s, (P[a].z + P[b].z) / 2 + tLat.z * off * s), tc[ci]);
+      const p2 = P[2], bx = (o, w, h, d, col) => setI(C.boxM, bi++, basis(tLat, tUp, tFw, w * s, h * s, d * s, p2.x + tUp.x * o * s, p2.y + tUp.y * o * s, p2.z + tUp.z * o * s), col);
+      bx(0, 0.36, 0.22, 0.25, tc[1]); bx(0.37, 0.48, 0.52, 0.29, tc[1]);
+      for (const q of CUBES) {
+        const a = P[q[0]]; tA.subVectors(P[q[1]], a); const len = tA.length(); if (len < 1e-4) continue; tA.divideScalar(len);
+        const ax = Math.abs(tA.dot(tLat)) < 0.85 ? tLat : tFw; // pick a stable sideways axis
+        tB.copy(ax).addScaledVector(tA, -ax.dot(tA)).normalize(); tFf.crossVectors(tA, tB).negate(); tA.negate(); tFf.crossVectors(tB, tA);
+        const c0 = -q[5] * s; setI(C.boxM, bi++, basis(tB, tA, tFf, q[2] * s, q[3] * s, q[4] * s, a.x + tA.x * c0, a.y + tA.y * c0, a.z + tA.z * c0), tc[1]);
+        if (q[6]) { const c1 = -q[9] * s, f = q[10] * s; setI(C.boxM, bi++, basis(tB, tA, tFf, q[6] * s, q[7] * s, q[8] * s, a.x + tA.x * c1 + tFf.x * f, a.y + tA.y * c1 + tFf.y * f, a.z + tA.z * c1 + tFf.z * f), tc[3]); }
       }
-      // cube head with two square eyes
-      const hs = 0.33 * s * bh;
+      // cube head with two dark eyes, turned towards what the person is looking at
+      const hs = 0.36 * s * bh;
       tHy.subVectors(P[0], P[1]); if (tHy.lengthSq() < 1e-8) tHy.set(0, 1, 0); tHy.normalize();
       tLx.copy(tLat).addScaledVector(tHy, -tLat.dot(tHy)).normalize(); tFy.crossVectors(tLx, tHy);
-      tHc.copy(P[0]).addScaledVector(tHy, (hs - 0.33 * s) / 2 + 0.02 * s);
+      if (!c.rag && (c.hy || c.hp2)) { const a = Math.cos(c.hy), b = Math.sin(c.hy); tA.copy(tLx); tLx.multiplyScalar(a).addScaledVector(tFy, -b); tFy.multiplyScalar(a).addScaledVector(tA, b); const e = Math.cos(c.hp2 * 0.7), f = Math.sin(c.hp2 * 0.7); tA.copy(tHy); tHy.multiplyScalar(e).addScaledVector(tFy, -f); tFy.multiplyScalar(e).addScaledVector(tA, f); }
+      tHc.copy(P[0]).addScaledVector(tHy, (hs - 0.36 * s) / 2);
       setI(C.boxM, bi++, basis(tLx, tHy, tFy, hs, hs, hs, tHc.x, tHc.y, tHc.z), tc[0]);
-      const eh = c.dead ? 0.03 : (G.time + c.seed) % 3.7 < 0.12 ? 0.04 : 0.2; // blink
+      const eh = c.dead ? 0.04 : (G.time + c.seed) % 3.7 < 0.12 ? 0.05 : 0.28; // blink
       for (const sd of [1, -1]) {
-        tA.copy(tHc).addScaledVector(tFy, hs * 0.5).addScaledVector(tLx, sd * hs * 0.22).addScaledVector(tHy, hs * 0.08);
-        setI(C.eyeM, ei++, basis(tLx, tHy, tFy, hs * 0.15, hs * eh, hs * 0.03, tA.x, tA.y, tA.z), tc[5]);
+        tA.copy(tHc).addScaledVector(tFy, hs * 0.5).addScaledVector(tLx, sd * hs * 0.236).addScaledVector(tHy, hs * 0.083);
+        setI(C.eyeM, ei++, basis(tLx, tHy, tFy, hs * 0.194, hs * eh, hs * 0.06, tA.x, tA.y, tA.z), tc[5]);
       }
       if (c.st.shield > 0) G.fx.bubble(P[1], 1.3 * s, 0x66ccff);
       if (c === G.player && G.mods.god) G.fx.bubble(P[1], 1.2 * s, 0xffd447);

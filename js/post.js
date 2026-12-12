@@ -53,19 +53,21 @@
       void main(){ vec2 d = (sun-vUv)/14.0; float j = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715)))); vec2 uv = vUv+d*j; vec3 c = vec3(0.0); float w = 1.0;
         for(int i=0;i<14;i++){ vec2 q = clamp(uv,0.0,1.0); if(texture2DLodEXT(tD,q,0.0).x > 0.9999){ float e = length((q-sun)*vec2(1.7,1.0)); c += min(texture2DLodEXT(t,q,0.0).rgb,vec3(6.0))*w*smoothstep(0.75,0.0,e); } w *= 0.93; uv += d; }
         gl_FragColor = vec4(c/14.0,1.0); }`);
-    mComp = mk({ t: U(null), tAO: U(null), tB: U(null), tG: U(null), px: U(new THREE.Vector2()), exposure: U(1), ao: U(1), bl: U(1), god: U(0), sat: U(1.08) }, `
-      uniform sampler2D t, tAO, tB, tG; uniform vec2 px; uniform float exposure, ao, bl, god, sat;
+    mComp = mk({ t: U(null), tAO: U(null), tB: U(null), tG: U(null), px: U(new THREE.Vector2()), exposure: U(1), ao: U(1), bl: U(1), god: U(0), sat: U(1.04), tD: U(null), tanH: U(new THREE.Vector2()), nf: U(new THREE.Vector2()), sunV: U(new THREE.Vector3()), upV: U(new THREE.Vector3()), sunC: U(new THREE.Color()), hazeC: U(new THREE.Color()), haze: U(0.0016), camY: U(2) }, `
+      uniform sampler2D t, tAO, tB, tG; uniform vec2 px; uniform float exposure, ao, bl, god, sat, haze, camY; uniform sampler2D tD; uniform vec2 tanH, nf; uniform vec3 sunV, upV, sunC, hazeC;
       vec3 fit(vec3 v){ vec3 a = v*(v+0.0245786)-0.000090537; vec3 b = v*(0.983729*v+0.4329510)+0.238081; return a/b; }
       void main(){
         vec3 c = texture2D(t,vUv).rgb;
         if(ao>0.01){ float o = (texture2D(tAO,vUv+px*vec2(-1.0,-1.0)).r+texture2D(tAO,vUv+px*vec2(1.0,-1.0)).r+texture2D(tAO,vUv+px*vec2(-1.0,1.0)).r+texture2D(tAO,vUv+px*vec2(1.0,1.0)).r)*0.25;
           float l = max(c.r,max(c.g,c.b)); c *= mix(1.0, mix(o,1.0,smoothstep(1.5,4.0,l)), ao); }
+        // air: haze that thins out with height and glows towards the sun
+        { float dp = texture2DLodEXT(tD,vUv,0.0).x, z = nf.x*nf.y/(nf.y-dp*(nf.y-nf.x)); vec3 r = vec3((vUv*2.0-1.0)*tanH,-1.0); float ln = length(r); r /= ln; float ds = min(z*ln, 420.0), ry = dot(r,upV), h0 = exp(-max(camY,0.0)*0.03); float f = 0.03*ry; float od = haze*h0*(abs(f) > 1e-5 ? (1.0-exp(-ds*f))/f : ds); float a = 1.0-exp(-od); float s = max(dot(r,sunV),0.0); if(dp < 0.99999) c = mix(c, hazeC, a*0.75); c += sunC*(pow(s,6.0)*0.75+pow(s,40.0)*0.5+0.06)*a; }
         if(bl>0.01) c += texture2D(tB,vUv).rgb*0.11*bl;
         if(god>0.001) c += texture2D(tG,vUv).rgb*god;
         c *= exposure/0.6;
         c = mat3(0.59719,0.07600,0.02840,0.35458,0.90834,0.13383,0.04823,0.01566,0.83777)*c; c = fit(c);
         c = mat3(1.60475,-0.10208,-0.00327,-0.53108,1.10813,-0.07276,-0.07367,-0.00605,1.07602)*c;
-        c = clamp(c,0.0,1.0); float g = dot(c,vec3(0.2126,0.7152,0.0722)); c = clamp(mix(vec3(g),c,sat),0.0,1.0);
+        c = clamp(c,0.0,1.0); float g = dot(c,vec3(0.2126,0.7152,0.0722)); c = clamp(mix(vec3(g),c,sat),0.0,1.0); c = mix(c*vec3(0.99,1.0,1.015), c*vec3(1.02,1.0,0.965), smoothstep(0.05,0.75,g)); // cool shadows, warm light
         c = mix(c*12.92, 1.055*pow(max(c,vec3(0.0)),vec3(0.41666))-0.055, step(0.0031308,c));
         gl_FragColor = vec4(c, dot(c,vec3(0.299,0.587,0.114)));
       }`);
@@ -122,7 +124,7 @@
       mComp.uniforms.tB.value = lo.texture;
     }
     const u = mComp.uniforms; u.t.value = rtS.texture; u.tAO.value = rtAO.texture; u.tG.value = rtGod.texture;
-    u.exposure.value = G.exposure; u.ao.value = lv >= 3 ? 1 : 0; u.bl.value = lv >= 1 ? 1 : 0; u.god.value = god; px.set(0.5 / rtAO.width, 0.5 / rtAO.height);
+    u.exposure.value = G.exposure; u.tD.value = rtS.depthTexture; { const th = Math.tan(c.fov * Math.PI / 360); u.tanH.value.set(th * c.aspect, th); u.nf.value.set(c.near, c.far); sv.copy(G.sunDir).transformDirection(c.matrixWorldInverse); u.sunV.value.copy(sv); sv.set(0, 1, 0).transformDirection(c.matrixWorldInverse); u.upV.value.copy(sv); u.camY.value = c.position.y; const e = G.env; u.sunC.value.copy(e.sunCol).multiplyScalar(0.34 * (1 - 0.75 * e.night) * (1 - 0.7 * G.clamp((e.cover - 0.5) * 2, 0, 1))); u.hazeC.value.copy(G.scene.fog.color); u.haze.value = 0.0016 + (460 - Math.min(460, e.fogFar)) * 0.00002; } u.ao.value = lv >= 3 ? 1 : 0; u.bl.value = lv >= 1 ? 1 : 0; u.god.value = god; px.set(0.5 / rtAO.width, 0.5 / rtAO.height);
     pass(mComp, rtL);
     mFx.uniforms.t.value = rtL.texture; mFx.uniforms.px.value.set(1 / W, 1 / H); mFx.uniforms.tm.value = (performance.now() % 1000);
     pass(mFx, null);
