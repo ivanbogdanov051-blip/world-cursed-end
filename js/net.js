@@ -50,7 +50,7 @@
   function welcome() {
     const players = [{ id: N.myId, ...N.myInfo() }];
     for (const [id, inf] of N.info) players.push({ id, ...inf });
-    return { t: 'welcome', seed: G.world.seed, bd: G.world.buildings.filter(b => !b.alive).map(b => b.id), players, timer: G.chaos.timer, ch: G.chaos.active.map(e => ({ i: e.idx, s: e.seed, t: e.t })), tod: G.tod, wx: G.life.wx };
+    return { t: 'welcome', seed: G.world.seed, bd: G.world.buildings.filter(b => !b.alive).map(b => b.id), bw: G.world.buildings.filter(b => b.alive && (b.lost || b.panels.some(p => p.off))).map(b => [b.id, b.lost, b.panels.filter(p => p.off).map(p => p.id)]), players, timer: G.chaos.timer, ch: G.chaos.active.map(e => ({ i: e.idx, s: e.seed, t: e.t })), tod: G.tod, wx: G.life.wx };
   }
   N.send = function (msg) {
     if (N.mode === 'solo') return;
@@ -84,6 +84,7 @@
   N.applyWelcome = function (w) {
     for (const p of w.players) N.addRemote(p.id, p);
     for (const id of w.bd) { const b = G.world.buildings[id]; if (b) G.world.destroyBuilding(b, null, true); }
+    if (Array.isArray(w.bw)) for (const [id, n, ps] of w.bw) { const b = G.world.buildings[id]; if (!b) continue; G.world.loseStoreys(b, n | 0, true, true); for (const i of ps || []) if (b.panels[i]) G.world.breakPanel(b, b.panels[i], null, true, true); }
     if (typeof w.tod === 'number') G.tod = w.tod % 1; if (w.wx) G.life.setWeather(w.wx);
     if (Array.isArray(w.ch)) for (const e of w.ch.slice(0, 8)) G.chaos.trigger(e.i | 0, e.s | 0, Math.max(0.01, +e.t || 0));
     G.chaos.timer = w.timer;
@@ -123,6 +124,8 @@
       case 'throw': if (m.to === N.myId && G.player && G.player.heldBy === src) { const p = G.player; p.heldBy = null; p.ragMin = 1.2; p.ragT = 0; if (Array.isArray(m.v)) for (const v of p.pv) v.set(+m.v[0] || 0, +m.v[1] || 0, +m.v[2] || 0); } break;
       case 'chaos': if (N.mode === 'client') { G.chaos.trigger(m.i | 0, m.s | 0); G.chaos.timer = G.chaos.period; } break;
       case 'bd': { const b = G.world.buildings[m.b | 0]; if (b && b.alive) G.world.destroyBuilding(b, null, true); break; }
+      case 'bp': { const b = G.world.buildings[m.b | 0], q = b && b.panels[m.p | 0]; if (q) G.world.breakPanel(b, q, null, true); break; }
+      case 'bs': { const b = G.world.buildings[m.b | 0]; if (b) G.world.loseStoreys(b, m.n | 0, true); break; }
       case 'br': G.world.restoreBuilding(G.world.buildings[m.b | 0], true); break;
       case 'kill': { const a = N.info.get(m.k), v = N.info.get(m.f); const an = m.k === N.myId ? G.game.name : a ? a.name : 'The city', vn = v ? v.name : 'Someone'; G.ui.feed(an + ' wrecked ' + vn); if (m.k === N.myId) G.game.addScore(5); break; }
     }
@@ -136,12 +139,12 @@
     if (N.sendT > 0) return;
     N.sendT = 1 / 15;
     const p = G.player;
-    const m = { t: 'st', p: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], y: r2(p.yaw), pi: r2(p.pitch), sp: r2(p.anim.spd), g: p.onGround ? 1 : 0, vy: r2(p.vel.y), e: p.emote, et: r2(G.time - p.emoteT), a: p.act ? p.act.k : '', at: p.act ? r2(p.act.t) : 0, h: p.held, sc: r2(p.scale), hp: Math.round(p.hp), iv: p.st.invis > 0 ? 1 : 0, sh: p.st.shield > 0 ? 1 : 0, d: p.dead ? 1 : 0, ho: p.hold ? p.hold.id : 0 };
+    const m = { t: 'st', p: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], y: r2(p.yaw), pi: r2(p.pitch), sp: r2(p.anim.spd), g: p.onGround ? 1 : 0, vy: r2(p.vel.y), e: p.emote, et: r2(G.time - p.emoteT), a: p.act ? p.act.k : '', at: p.act ? r2(p.act.t) : 0, h: p.held, sc: r2(p.scale), hp: Math.round(p.hp), iv: p.st.invis > 0 ? 1 : 0, sh: p.st.shield > 0 ? 1 : 0, d: p.dead ? 1 : 0, ho: p.hold ? p.hold.id : 0, cl: p.climb ? 1 : 0 };
     if (p.car) { const b = p.car; m.p = [r2(b.pos.x), r2(b.pos.y), r2(b.pos.z)]; m.v = { q: [b.q.x, b.q.y, b.q.z, b.q.w].map(x => Math.round(x * 1000) / 1000), c: b.color.getHex(), ty: b.ty, lv: b.liv, d: r2(G.clamp(1 - b.hp / 160, 0, 1)), b: b.brake ? 1 : 0, s: r2(b.steer || 0), vf: r2(b.vf || 0), pid: b.pid }; }
     if (p.rag) { const a = []; for (const q of p.pts) a.push(r2(q.x), r2(q.y), r2(q.z)); m.r = a; }
     N.send(m);
   };
-  const tv = new V();
+  const tv = new V(), REMOTE_LADDER = {};
   N.updateRemote = function (c, dt) {
     const s = c.net; if (!s) { G.chars.placePose(c, dt); return; }
     const k = 1 - Math.exp(-14 * dt);
@@ -163,7 +166,7 @@
     const tp = tv.set(s.p[0], s.p[1], s.p[2]);
     if (c.pos.distanceToSquared(tp) > 100) c.pos.copy(tp); else c.pos.lerp(tp, k);
     let dy = s.y - c.yaw; while (dy > Math.PI) dy -= 6.283; while (dy < -Math.PI) dy += 6.283; c.yaw += dy * k;
-    c.pitch = s.pi || 0; c.anim.spd = s.sp || 0; c.onGround = !!s.g; c.air = s.g ? 0 : c.air + dt;
+    c.climb = s.cl ? REMOTE_LADDER : null; c.pitch = s.pi || 0; c.anim.spd = s.sp || 0; c.onGround = !!s.g; c.air = s.g ? 0 : c.air + dt;
     c.anim.phase += dt * G.chars.stride(c.anim.spd / Math.max(0.5, c.scale));
     if (s.e >= 0) { if (c.emote !== s.e) { c.emote = s.e; c.emoteT = G.time - (s.et || 0); } } else c.emote = -1;
     c.act = s.a && G.chars.ACTS[s.a] ? { k: s.a, t: Math.min(s.at + (G.time - (c.netT || G.time)), G.chars.ACTS[s.a].d - 0.01), done: true } : null;

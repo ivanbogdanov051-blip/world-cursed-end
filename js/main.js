@@ -10,6 +10,7 @@
     const f = JSON.parse(localStorage.getItem('wce_found') || '[]'); for (const i of f) Gm.found.add(i);
     const s = JSON.parse(localStorage.getItem('wce_seen') || '[]'); Gm._seen = s;
   } catch (e) { }
+  try { Gm.fp = localStorage.getItem('wce_fp') === '1'; } catch (e) { }
   let saveT = 0;
   Gm.discover = id => { if (!Gm.found.has(id)) { Gm.found.add(id); saveT = 1; } };
   Gm.saveSeen = () => { saveT = 1; };
@@ -54,13 +55,14 @@
   function begin() {
     const pos = G.world.randomStreet();
     const p = G.player = G.chars.create({ id: G.net.mode === 'solo' ? 'local' : G.net.myId, kind: 'player', team: 'player', name: Gm.name, pos, hp: 100, speed: 12, colors: { skin: Gm.colors[0], shirt: Gm.colors[1], pants: Gm.colors[2], hair: Gm.colors[3], eye: 0x101010 } });
-    for (const id of [G.items.byName('Pistol'), G.items.byName('Baseball Bat'), G.items.byName('Medkit')]) { G.items.give(p, id); Gm.discover(id); }
+    for (const id of ['Pistol', 'Rocket Launcher', 'Remote C4', 'Sledgehammer', 'Medkit'].map(n => G.items.byName(n))) { G.items.give(p, id); Gm.discover(id); }
     p.sel = 0; p.spawnProt = 3;
     Gm.camYaw = Math.random() * 6.28; p.yaw = Gm.camYaw;
     Gm.state = 'play'; G.state = 'play';
     G.chaos.timer = 20;
     G.ui.hideMenu();
     G.ui.chat('Tip', G.isMobile ? 'Left thumb moves, right thumb looks. Chaos hits every 30 seconds and stacks up.' : 'Click to aim with the mouse. Chaos hits every 30 seconds and stacks up. Press I for the item index.', '#ffd166');
+    G.ui.chat('Tip', G.isMobile ? 'Tap USE next to any car to drive it, and VIEW for first person. Rockets, C4 and cars smash through walls.' : 'Press E next to any car to drive it and C for first person. Rockets, C4, the sledgehammer and cars smash through walls.', '#ffd166');
   }
   Gm.onDeath = function (src) {
     Gm.deadT = 0;
@@ -79,11 +81,13 @@
     G.chars.setPoseNow(p);
     p.spawnProt = 3;
     if (!p.inv.length) { G.items.give(p, G.items.byName('Pistol')); p.sel = 0; }
+    const c4 = G.items.byName('Remote C4'); if (p.inv.length < 6 && !p.inv.some(s => s.id === c4)) G.items.give(p, c4); // everyone can always wreck something
     G.ui.death(false);
     G.fx.sparkle(p.pts[1], 1, 0xffffff, 20);
   }
   Gm.emote = i => { if (G.player && !G.player.dead) G.chars.startEmote(G.player, i); };
-  Gm.doAct = k => { const p = G.player; if (!p || p.dead || p.rag) return; p.yaw = Gm.camYaw; G.chars.act(p, k); };
+  Gm.doAct = k => { const p = G.player; if (!p || p.dead || p.rag || p.climb) return; p.yaw = Gm.camYaw; G.chars.act(p, k); };
+  Gm.toggleView = () => { Gm.fp = !Gm.fp; try { localStorage.setItem('wce_fp', Gm.fp ? '1' : '0'); } catch (e) { } G.ui.feed(Gm.fp ? 'First person view' : 'Third person view'); };
   Gm.sendChat = t => { G.ui.chat(Gm.name, t, '#' + G.player.col[1].getHexString()); G.net.chat(t); G.sfx('chat', null, 0.5); };
   Gm.recoil = a => { Gm.recoilV += a; };
 
@@ -95,6 +99,7 @@
     if (c === 'KeyT' || c === 'Enter') { e.preventDefault(); G.ui.chatOpen(); return; }
     if (c === 'KeyB') G.ui.toggle('pemote');
     if (c === 'KeyV') G.ui.toggle('pact');
+    if (c === 'KeyC') Gm.toggleView();
     if (c === 'KeyI' || c === 'Tab') G.ui.toggle('pcodex');
   }
 
@@ -103,7 +108,7 @@
     const cam = G.camera;
     const hit = G.world.raycast(cam.position, camDir, 400, _rc); let t = _rc.t;
     const h = G.chars.rayChars(cam.position, camDir, t, p); if (h) t = h.t;
-    const minT = cam.position.distanceTo(camT) + 0.6;
+    const minT = Gm.fpOn ? 0.3 : cam.position.distanceTo(camT) + 0.6;
     if (t < minT) t = minT + 4;
     aimPt.copy(cam.position).addScaledVector(camDir, t);
     return hit;
@@ -125,27 +130,34 @@
     if (!busy) { if (K.KeyW || K.ArrowUp) fz += 1; if (K.KeyS || K.ArrowDown) fz -= 1; if (K.KeyA || K.ArrowLeft) fx += 1; if (K.KeyD || K.ArrowRight) fx -= 1; }
     fx -= I.joy.x; fz -= I.joy.y;
     const len = Math.hypot(fx, fz); if (len > 1) { fx /= len; fz /= len; }
-    const cy = Math.cos(Gm.camYaw), sy = Math.sin(Gm.camYaw);
+    const cy = Math.cos(Gm.camYaw), sy = Math.sin(Gm.camYaw), kx = fx, kz = fz;
     p.wish.set(sy * fz + cy * fx, 0, cy * fz - sy * fx);
+    // ladders: walk into one to grab it. The key held at that moment keeps climbing the same way until released, then W is up and S is down.
+    const ld = Gm.nearLad = p.climb || p.rag || p.grabT > G.time ? null : G.world.nearLadder(p.pos);
+    if (ld) {
+      const into = -(p.wish.x * ld.nx + p.wish.z * ld.nz), lat = Math.abs((p.pos.x - ld.x) * ld.nz - (p.pos.z - ld.z) * ld.nx), out = (p.pos.x - ld.x) * ld.nx + (p.pos.z - ld.z) * ld.nz, use = !busy && I.just('KeyE') && !G.world.nearestPickup(_v.copy(p.pos).setY(p.pos.y + 0.6), 2.3);
+      if (use || (lat < 0.48 && (ld.at ? into < -0.6 && out > -0.5 : into > 0.6 && out < 0.8))) { if (use) I.pressed.delete('KeyE'); G.chars.grab(p, ld, !!ld.at); p.latch = use ? null : { x: kx, z: kz, d: ld.at ? -1 : 1 }; }
+    }
+    if (p.climb) { if (p.latch && kx * p.latch.x + kz * p.latch.z < 0.3) p.latch = null; p.climbV = p.latch ? p.latch.d * Math.min(1, len) : G.clamp(kz, -1, 1); }
     p.wantSpeed = Math.min(1, len); // always at full speed, there is no sprint
     p.jumpHeld = (!busy && !!K.Space) || I.tJump;
     p.wantJump = (!busy && I.just('Space')) || I.tJumpJust;
     if (p.heldBy && p.wantJump) { p.struggle = (p.struggle || 0) + 1; if (p.struggle >= 7) { p.heldBy = null; p.struggle = 0; p.ragMin = 0.3; p.ragT = 0; G.ui.feed('You broke free'); } }
     if (len > 0.1 && p.emote >= 0) p.emote = -1;
-    const cur = p.inv[p.sel]; p.held = cur ? cur.id : null;
+    const cur = p.inv[p.sel]; p.held = cur && !p.climb ? cur.id : null;
     const it = cur ? G.items.ITEMS[cur.id] : null;
     const aiming = !!(it && (it.b.c === 'g' || it.b.g === 'grapple' || it.b.g === 'teleport' || it.b.g === 'drone')) || I.fire || I.aim || !!p.hold;
-    if (!p.rag) {
-      if (aiming || p.act) p.yaw = Gm.camYaw;
+    if (!p.rag && !p.climb) {
+      if (aiming || p.act || (Gm.fp && p.emote < 0)) p.yaw = Gm.camYaw;
       else if (len > 0.1 && p.emote < 0) { const ty = Math.atan2(p.wish.x, p.wish.z); let d = ty - p.yaw; while (d > Math.PI) d -= 6.283; while (d < -Math.PI) d += 6.283; p.yaw += d * Math.min(1, dt * 12); }
     }
     p.pitch = Gm.camPitch;
     // item use
-    if (cur && !busy && !p.rag) {
+    if (cur && !busy && !p.rag && !p.climb) {
       aim(p);
       let o, d;
       if (it.b.c === 'x') { o = _v.copy(G.camera.position).addScaledVector(camDir, G.camera.position.distanceTo(camT)); d = _v2.copy(camDir); }
-      else { o = _v.copy(p.pts[6]); d = _v2.subVectors(aimPt, o).normalize(); if (it.b.c === 'm') d.copy(camDir); }
+      else { const ph = Gm.fpOn && p._vm > 0.3 ? p._fp[6] : p.pts[6]; o = _v.copy(ph); if (Gm.fpOn && aimPt.distanceTo(G.camera.position) < 1.1) o.copy(G.camera.position); /* hugging a wall: the hand could be on its far side */ d = _v2.subVectors(aimPt, o).normalize(); if (it.b.c === 'm') d.copy(camDir); }
       G.items.use(p, cur, I.fire, I.fireJust, o, d, dt);
       if (cur.ammo !== undefined) Gm.discover(cur.id);
     }
@@ -161,7 +173,7 @@
     }
     if (p.sel >= p.inv.length) p.sel = Math.max(0, p.inv.length - 1);
     Gm.nearPk = p.dead ? null : G.world.nearestPickup(_v.copy(p.pos).setY(p.pos.y + 0.6), 2.3 * Math.max(1, p.scale));
-    Gm.nearCar = !p.dead && !p.rag && !Gm.nearPk ? G.phys.nearCar(p) : null;
+    Gm.nearCar = !p.dead && !p.rag && !p.climb && !Gm.nearPk ? G.phys.nearCar(p) : null;
     if (I.just('KeyE') && Gm.nearCar) { G.phys.enterCar(p, Gm.nearCar); Gm.lookT = 0; }
     else if (I.just('KeyE') && Gm.nearPk) {
       const pk = Gm.nearPk; pk.act = false;
@@ -173,8 +185,26 @@
   }
 
   // ---------- camera ----------
+  const cocks = [null, null]; let cock = null; const eye = new V(), core = new V();
+  // cabin for driving in first person: floor, dashboard, steering wheel, pillars and roof edge
+  function cockpit(car) {
+    const suv = car.ty ? 1 : 0; let c = cocks[suv];
+    if (!c) {
+      c = cocks[suv] = new THREE.Group(); const mk = (col, r) => new THREE.MeshStandardMaterial({ color: col, roughness: r }), mat = mk(0x202226, 0.8), pm = mk(0x0c0d0f, 0.6), box = new THREE.BoxGeometry(1, 1, 1);
+      const bx = (x, y, z, sx, sy, sz, m, rx, par) => { const q = new THREE.Mesh(box, m || mat); q.position.set(x, y, z); q.scale.set(sx, sy, sz); q.rotation.x = rx || 0; (par || c).add(q); return q; };
+      const bar = (a, b, t) => { const q = new THREE.Mesh(box, pm); q.position.addVectors(a, b).multiplyScalar(0.5); q.scale.set(t, t, a.distanceTo(b)); q.lookAt(b); c.add(q); };
+      const d = suv ? 0.31 : 0.26, rf = suv ? 0.84 : 0.66, zf = suv ? 0.2 : 0.1;
+      bx(0, d + 0.015, -0.35, 1.62, 0.03, 1.9, pm); bx(0, d + 0.05, 0.76, 1.6, 0.09, 0.42, mat, 0.1); bx(0.36, d + 0.1, 0.68, 0.42, 0.07, 0.16, pm, -0.3); bx(-0.1, d + 0.1, 0.6, 0.26, 0.1, 0.03, mk(0x27465a, 0.2), -0.3);
+      for (const s of [-1, 1]) { bar(new V(s * 0.8, d, 0.98), new V(s * 0.62, rf, zf), 0.055); bar(new V(s * 0.82, d + 0.02, 0.95), new V(s * 0.82, d + 0.02, -1.1), 0.06); bar(new V(s * 0.63, rf, zf), new V(s * 0.63, rf, -0.9), 0.05); }
+      bar(new V(-0.64, rf, zf), new V(0.64, rf, zf), 0.05); bx(0, rf - 0.05, zf - 0.02, 0.2, 0.055, 0.02, pm);
+      const w = c.userData.w = new THREE.Group(); w.position.set(0.36, d + 0.1, 0.44); w.rotation.order = 'XYZ'; w.add(new THREE.Mesh(new THREE.TorusGeometry(0.15, 0.014, 8, 28), pm)); bx(0, 0, 0, 0.28, 0.03, 0.015, pm, 0, w); bx(0, -0.07, 0, 0.03, 0.14, 0.015, pm, 0, w); c.add(w);
+      G.scene.add(c);
+    }
+    cock = c; c.visible = true; c.position.copy(car.pos); c.quaternion.copy(car.q); c.userData.w.rotation.set(0.4, 0, -(car.steer || 0) * 3.2);
+  }
   function updateCamera(dt) {
     const cam = G.camera, I = G.input, m = G.mods;
+    Gm.fpOn = false; if (cock) cock.visible = false;
     if (Gm.state !== 'play') {
       const t = performance.now() / 1000 * 0.04, R = G.world.half * 1.25;
       cam.position.set(Math.sin(t) * R, 85, Math.cos(t) * R); cam.lookAt(0, 0, 0); camT.set(0, 0, 0); G.camTarget = camT;
@@ -185,10 +215,11 @@
     if (!I.typing) { Gm.camYaw -= I.mdx * sens; Gm.camPitch -= I.mdy * sens; }
     Gm.camPitch += Gm.recoilV; Gm.recoilV *= Math.max(0, 1 - dt * 20); if (Gm.recoilV < 1e-4) Gm.recoilV = 0;
     Gm.camPitch = G.clamp(Gm.camPitch, -1.25, 1.2);
-    const s = p.scale, car = p.car;
+    const s = p.scale, car = p.car, fp = Gm.fpOn = !!Gm.fp && !p.dead;
+    if (fp && car) { const cy = G.phys.yawOf(car); if (Gm.carYaw != null) { let d = cy - Gm.carYaw; while (d > Math.PI) d -= 6.28319; while (d < -Math.PI) d += 6.28319; Gm.camYaw += d; } Gm.carYaw = cy; } else Gm.carYaw = null; // the view turns with the car
     if (car) { // the camera settles in behind the car when you are not looking around
       if (Math.abs(I.mdx) + Math.abs(I.mdy) > 1) Gm.lookT = 1.6; Gm.lookT = (Gm.lookT || 0) - dt;
-      if (Gm.lookT <= 0 && Math.abs(car.vf || 0) > 3) { let d = G.phys.yawOf(car) + (car.vf < -3 ? Math.PI : 0) - Gm.camYaw; while (d > Math.PI) d -= 6.28319; while (d < -Math.PI) d += 6.28319; Gm.camYaw += d * (1 - Math.exp(-3.2 * dt)); Gm.camPitch = G.damp(Gm.camPitch, -0.16, 2, dt); }
+      if (Gm.lookT <= 0 && Math.abs(car.vf || 0) > 3) { let d = G.phys.yawOf(car) + (car.vf < -3 ? Math.PI : 0) - Gm.camYaw; while (d > Math.PI) d -= 6.28319; while (d < -Math.PI) d += 6.28319; Gm.camYaw += d * (1 - Math.exp(-3.2 * dt)); Gm.camPitch = G.damp(Gm.camPitch, fp ? -0.04 : -0.16, 2, dt); }
     }
     const tgt = car ? _v.set(car.pos.x, car.pos.y + 1.15, car.pos.z) : p.rag ? _v.copy(p.pts[1]).setY(p.pts[1].y + 0.4) : _v.set(p.pos.x, p.pos.y + 1.6 * s, p.pos.z);
     if (camT.distanceToSquared(tgt) > 400) camT.copy(tgt); else camT.lerp(tgt, 1 - Math.exp(-18 * dt));
@@ -201,16 +232,31 @@
     camRight.set(-Math.cos(y), 0, Math.sin(y));
     const side = (Gm.side = G.damp(Gm.side == null ? 0.55 : Gm.side, car ? 0 : 0.55, 5, dt)) * Math.max(0.6, s);
     _v2.copy(camT).addScaledVector(camRight, side);
-    const desired = new V().copy(_v2).addScaledVector(camDir, -Gm.dist);
+    let desired;
+    if (fp) {
+      if (car) { eye.set(0.36, car.ty ? 0.68 : 0.54, -0.1).applyQuaternion(car.q).add(car.pos); cockpit(car); }
+      else {
+        eye.copy(p.pts[0]); eye.y += 0.03 * s; eye.x += Math.sin(y) * 0.1 * s; eye.z += Math.cos(y) * 0.1 * s;
+        // kerbs and stairs lift the view gently
+        const dy = p.pos.y - (Gm.lastY || 0); Gm.lastY = p.pos.y; if (p.onGround && !p.climb && !p.rag && Math.abs(dy) > 0.1 && Math.abs(dy) < 0.8) Gm.stepY = (Gm.stepY || 0) - dy; Gm.stepY = G.damp(Gm.stepY || 0, 0, 14, dt); eye.y += Gm.stepY;
+        // never look through a wall the head leans into
+        if (p.rag) core.copy(p.pts[1]); else core.set(p.pos.x, eye.y, p.pos.z);
+        _v.subVectors(eye, core); const l = _v.length(); if (l > 1e-3) { _v.divideScalar(l); if (G.world.raycast(core, _v, l + 0.16, _rc) && _rc.col !== 'ground') eye.copy(core).addScaledVector(_v, Math.max(0, _rc.t - 0.16)); }
+        if (eye.y < 0.18 && G.mods.water < 0) eye.y = 0.18;
+      }
+      desired = eye; camT.copy(eye); Gm.dist = 0.4;
+    } else {
+    desired = new V().copy(_v2).addScaledVector(camDir, -Gm.dist);
     const dv = new V().subVectors(desired, camT); const dl = dv.length(); dv.divideScalar(dl || 1);
     if (G.world.raycast(camT, dv, dl + 0.3, _rc) && _rc.col !== 'ground') desired.copy(camT).addScaledVector(dv, Math.max(0.2, _rc.t - 0.3));
     if (desired.y < 0.25 && G.mods.water < 0) desired.y = 0.25;
+    }
     cam.position.copy(desired);
-    if (!p.rag && p.onGround && p.anim.spd > 3) cam.position.y += Math.sin(p.anim.phase * 2) * 0.018 * Math.min(1.5, p.anim.spd / 8);
+    if (!fp && !p.rag && p.onGround && p.anim.spd > 3) cam.position.y += Math.sin(p.anim.phase * 2) * 0.018 * Math.min(1.5, p.anim.spd / 8);
     const tr = G.fx.trauma * G.fx.trauma + m.shake * 0.4;
     if (tr > 0) { cam.position.x += (Math.random() - 0.5) * tr * 0.8; cam.position.y += (Math.random() - 0.5) * tr * 0.8; cam.position.z += (Math.random() - 0.5) * tr * 0.8; }
     cam.rotation.set(pi + (tr > 0 ? (Math.random() - 0.5) * tr * 0.04 : 0), y + Math.PI, m.camRoll + (Gm.bank = G.damp(Gm.bank || 0, p.rag ? 0 : G.clamp((p.vel.x * camRight.x + p.vel.z * camRight.z) * -0.0028, -0.045, 0.045), 7, dt)) + (m.drunk ? Math.sin(G.time * 1.3) * 0.09 * m.drunk : 0));
-    const fov = zoom ? 28 : I.aim ? 55 : 70 + G.clamp((Math.hypot(p.vel.x, p.vel.z) - 5) * (car ? 0.75 : 1.1), 0, car ? 22 : 14) + (m.drunk ? Math.sin(G.time * 2) * 5 : 0);
+    const fov = zoom ? 28 : I.aim ? 55 : (fp ? 76 : 70) + G.clamp((Math.hypot(p.vel.x, p.vel.z) - 5) * (car ? 0.75 : 1.1), 0, car ? 22 : 14) + (m.drunk ? Math.sin(G.time * 2) * 5 : 0);
     if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = G.damp(cam.fov, fov, 10, dt); cam.updateProjectionMatrix(); G.fx.onResize(); }
     G.camTarget = camT;
   }

@@ -377,7 +377,7 @@
     W.ground = add(new THREE.Mesh(new THREE.PlaneGeometry(size, size), W.groundMat));
     W.ground.rotation.x = -Math.PI / 2; W.ground.receiveShadow = G.quality > 0;
     W.water = add(new THREE.Mesh(new THREE.PlaneGeometry(size, size), W.waterMat)); W.water.receiveShadow = G.quality > 0; W.water.rotation.x = -Math.PI / 2; W.water.position.y = -6; W.water.visible = false;
-    W.facade = add(G.mkSurf(W.box, W.facadeMat, 2600, true));
+    W.facade = add(G.mkSurf(W.box, W.facadeMat, 7500, true));
     W.plain = add(G.mkSurf(W.box, W.plainMat, 7000, true));
     W.glass = add(G.mkInst(W.box, W.glassMat, 5000, false)); W.glass.renderOrder = 1;
     if (!W.bladeG) {
@@ -387,6 +387,7 @@
     W.grass = add(G.mkInst(W.bladeG, W.grassMat, 5000, false)); W.grass.receiveShadow = G.quality > 0;
     W.trunk = add(G.mkInst(new THREE.CylinderGeometry(0.13, 0.24, 1, 9), W.trunkMat, 500, true));
     W.crown = add(G.mkInst(W.crownG || (W.crownG = crownGeo()), W.leafMat, 1500, true));
+    W.ladder = add(G.mkInst(W.ladG || (W.ladG = ladderGeo()), W.ladMat || (W.ladMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.35 })), 2800, false)); W.ladder.receiveShadow = G.quality > 0;
     W.pole = add(G.mkInst(new THREE.CylinderGeometry(0.09, 0.12, 1, 6), new THREE.MeshStandardMaterial({ color: 0x2c3036, roughness: 0.5, metalness: 0.7 }), 300, true));
     W.lamp = add(G.mkInst(W.box, W.lampMat, 700, false));
     W.sign = add(G.mkSurf(W.box, W.signMat, 400, false));
@@ -430,12 +431,12 @@
       for (const [a, b2, c, d] of rects) {
         const w = Math.max(6, (c - a) - rng() * 2.2), dd = Math.max(6, (d - b2) - rng() * 2.2);
         const cx = (a + c) / 2, cz = (b2 + d) / 2;
-        let floors = 1 + Math.floor(Math.pow(rng(), 2.2) * 12 + (1 - dc) * rng() * 7);
+        let floors = Math.max(1, 1 + Math.floor(Math.pow(rng(), 2.2) * 12 + (1 - dc) * rng() * 7));
         if (G.quality === 0) floors = Math.min(floors, 9);
         const h = 4.2 + floors * 3.6;
         const ds = [cx - w / 2 - (x0 + RD), (x0 + B) - (cx + w / 2), cz - dd / 2 - (z0 + RD), (z0 + B) - (cz + dd / 2)];
         let side = 0; for (let k = 1; k < 4; k++) if (ds[k] < ds[side]) side = k;
-        building(cx, cz, w, dd, h, side, rng);
+        building(cx, cz, w, dd, h, side, rng, ds);
       }
     }
     // solid skyline around the playable city so it never ends in empty ground
@@ -448,7 +449,7 @@
         W.addCol(cx - w / 2, 0, cz - d / 2, cx + w / 2, h + 0.4, cz + d / 2, null);
       }
     }
-    for (const m of [W.facade, W.plain, W.trunk, W.crown, W.pole, W.lamp, W.sign, W.sig, W.glass, W.grass]) { if (m.userData.aT) m.userData.aT.needsUpdate = true; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    for (const m of [W.facade, W.plain, W.trunk, W.crown, W.pole, W.lamp, W.sign, W.sig, W.glass, W.grass, W.ladder]) { if (m.userData.aT) m.userData.aT.needsUpdate = true; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
     W.pkTimer = 0;
   };
 
@@ -487,9 +488,36 @@
     for (let i = 0; i < 3; i++) { const x = (x0 + x1) / 2 + 2, z = G.lerp(z0 + 3, z1 - 3, i / 2); inst(W.plain, x, 0.45, z, 0.6, 0.12, 2, 0x6b4a2e); inst(W.plain, x + 0.25, 0.75, z, 0.1, 0.5, 2, 0x6b4a2e); W.addCol(x - 0.3, 0, z - 1, x + 0.3, 0.5, z + 1, null); }
     W.spawnPickup(G.items.randomItem(rng), new V((x0 + x1) / 2, 0.6, (z0 + z1) / 2));
   }
-  function building(cx, cz, w, d, h, side, rng) {
+  // ---------- ladders ----------
+  // one 3.6 m section: two rails, nine rungs and the brackets into the wall. Local +z points away from the building.
+  function ladderGeo() {
+    const p = [], n = [], ix = [];
+    const bar = (x0, x1, y0, y1, z0, z1, faces) => { for (const f of faces) { const a = f >> 1, s = f & 1, lo = [x0, y0, z0], hi = [x1, y1, z1], u = (a + 1) % 3, v = (a + 2) % 3, b = p.length / 3; for (const [i, j] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { const q = [0, 0, 0]; q[a] = s ? hi[a] : lo[a]; q[u] = i ? hi[u] : lo[u]; q[v] = j ? hi[v] : lo[v]; p.push(...q); const nn = [0, 0, 0]; nn[a] = s ? 1 : -1; n.push(...nn); } if (s) ix.push(b, b + 1, b + 2, b, b + 2, b + 3); else ix.push(b, b + 2, b + 1, b, b + 3, b + 2); } };
+    for (const s of [-1, 1]) { bar(s * 0.26 - 0.022, s * 0.26 + 0.022, 0, 3.6, -0.035, 0.035, [0, 1, 4, 5]); bar(s * 0.26 - 0.015, s * 0.26 + 0.015, 1.78, 1.82, -0.3, -0.03, [0, 1, 2, 3]); }
+    for (let i = 0; i < 9; i++) bar(-0.24, 0.24, 0.185 + i * 0.4, 0.215 + i * 0.4, -0.016, 0.016, [2, 3, 4, 5]);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setIndex(ix); return g;
+  }
+  // pick a spot on a street side that is not the door side, on a solid stretch of wall and away from trees and lamps
+  function ladderSpot(cx, cz, w, d, h, side, ds) {
+    let k = -1; for (let i = 0; i < 4; i++) if (i !== side && (k < 0 || ds[i] < ds[k])) k = i;
+    const nx = k === 0 ? -1 : k === 1 ? 1 : 0, nz = k === 2 ? -1 : k === 3 ? 1 : 0, half = (nx ? d : w) / 2, c = nx ? cz : cx, wx = cx + nx * w / 2, wz = cz + nz * d / 2; let best = c, bs = 1e9;
+    for (let i = Math.ceil((c - half + 0.9) / 2.7); i * 2.7 <= c + half - 0.9; i++) { const u = i * 2.7, x = nx ? wx + nx : u, z = nx ? u : wz + nz; let sc = Math.abs(u - (c + half * 0.45)); for (const q of W.props) if (Math.abs(q.x - x) < 1.5 && Math.abs(q.z - z) < 1.5) sc += 100; if (sc < bs) { bs = sc; best = u; } }
+    return { x: nx ? wx : best, z: nx ? best : wz, nx, nz, u: best, side: k, top: h + 0.3, b: null };
+  }
+  // the ladder a person at p can grab; l.at says whether they stand at its top
+  W.nearLadder = function (p) {
+    for (const b of W.buildings) {
+      const l = b.lad; if (!b.alive || b.fall || Math.abs(p.x - l.x) > 1.5 || Math.abs(p.z - l.z) > 1.5) continue;
+      const dx = p.x - l.x, dz = p.z - l.z, lat = dx * l.nz - dz * l.nx, out = dx * l.nx + dz * l.nz; if (Math.abs(lat) > 0.6) continue;
+      if (Math.abs(p.y - l.top) < 0.35 && out > -1.3 && out < 0.5) { l.at = 1; return l; }
+      if (p.y < l.top - 0.2 && out > 0 && out < 1.15) { l.at = 0; return l; }
+    }
+    return null;
+  };
+  W.ladderFor = function (p) { for (const b of W.buildings) if (b.alive && !b.fall && p.y > b.h - 0.5 && Math.abs(p.x - b.x) < b.w / 2 + 0.6 && Math.abs(p.z - b.z) < b.d / 2 + 0.6) return b.lad; return null; };
+  function building(cx, cz, w, d, h, side, rng, ds) {
     const [wl, col] = wall(rng), sd = rng(), tower = rng() < 0.5 && h > 30, SF = () => surf(wl + (tower ? 10 : 0), sd);
-    const b = { lay: wl, panes: [], id: W.buildings.length, x: cx, z: cz, w, d, h, side, alive: true, parts: [], cols: [], rubble: [], color: col, smoke: 0 };
+    const b = { lay: wl, panes: [], panels: [], lost: 0, drop: 0, dropV: 0, h0: h, id: W.buildings.length, x: cx, z: cz, w, d, h, side, alive: true, parts: [], cols: [], rubble: [], color: col, smoke: 0 };
     b.maxHp = b.hp = 220 + w * d * h * 0.05;
     const T = 0.35, FH = 4.2, DW = 2.4, DH = 2.9;
     const x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2;
@@ -498,6 +526,8 @@
     inst(W.plain, cx, 0.03, cz, w - 0.2, 0.06, d - 0.2, floorCol, b.parts);
     const piece = (px, py, pz, sx, sy, sz) => {
       SF(); inst(W.facade, px, py, pz, sx, sy, sz, col, b.parts); const c = W.addCol(px - sx / 2, py - sy / 2, pz - sz / 2, px + sx / 2, py + sy / 2, pz + sz / 2, b); b.cols.push(c);
+      if (py > FH) { b.body = { part: b.parts[b.parts.length - 1], col: c }; return; }
+      const pn = c.pn = { id: b.panels.length, part: b.parts[b.parts.length - 1], c, hp: 70, x: px, z: pz, y0: py - sy / 2, y1: py + sy / 2, ax: sx === T ? 1 : 3, w: Math.max(sx, sz), panes: null }; b.panels.push(pn);
       if (sy !== FH) return; // ground floor walls have real window openings with a pane of glass
       const ax = sx === T ? 1 : 3, a0 = ax === 1 ? pz - sz / 2 : px - sx / 2, a1 = ax === 1 ? pz + sz / 2 : px + sx / 2; c.win = ax; c.panes = new Map();
       for (let i = Math.floor(a0 / 2.7); i <= Math.floor(a1 / 2.7); i++) {
@@ -506,25 +536,34 @@
         const p = { i: k, x, z, w: w2, ax, on: true, m: new THREE.Matrix4() }; W.glass.getMatrixAt(k, p.m); c.panes.set(i, p); b.panes.push(p);
       }
     };
+    // walls are made of 2.7 m panels, one window each, that can be blown out one by one
+    const strip = (al, at, a0, a1) => { let s = a0; while (s < a1 - 1e-3) { let e = Math.min(a1, (Math.floor(s / 2.7 + 1e-4) + 1) * 2.7); if (e - s < 0.5 && e < a1) e = Math.min(a1, e + 2.7); if (a1 - e < 0.5) e = a1; if (al) piece(at, FH / 2, (s + e) / 2, T, FH, e - s); else piece((s + e) / 2, FH / 2, at, e - s, FH, T); s = e; } };
     const wallX = (zc, door) => {
-      if (!door) piece(cx, FH / 2, zc, w, FH, T);
-      else { const a = cx - DW / 2, bb = cx + DW / 2; piece((x0 + a) / 2, FH / 2, zc, a - x0, FH, T); piece((bb + x1) / 2, FH / 2, zc, x1 - bb, FH, T); piece(cx, (DH + FH) / 2, zc, DW, FH - DH, T); }
+      if (!door) strip(0, zc, x0, x1);
+      else { const a = cx - DW / 2, bb = cx + DW / 2; strip(0, zc, x0, a); strip(0, zc, bb, x1); piece(cx, (DH + FH) / 2, zc, DW, FH - DH, T); }
     };
     const wallZ = (xc, door) => {
-      if (!door) piece(xc, FH / 2, cz, T, FH, d);
-      else { const a = cz - DW / 2, bb = cz + DW / 2; piece(xc, FH / 2, (z0 + a) / 2, T, FH, a - z0); piece(xc, FH / 2, (bb + z1) / 2, T, FH, z1 - bb); piece(xc, (DH + FH) / 2, cz, T, FH - DH, DW); }
+      if (!door) strip(1, xc, z0, z1);
+      else { const a = cz - DW / 2, bb = cz + DW / 2; strip(1, xc, z0, a); strip(1, xc, bb, z1); piece(xc, (DH + FH) / 2, cz, T, FH - DH, DW); }
     };
     wallZ(x0 + T / 2, side === 0); wallZ(x1 - T / 2, side === 1); wallX(z0 + T / 2, side === 2); wallX(z1 - T / 2, side === 3);
     piece(cx, (FH + h) / 2, cz, w, h - FH, d);
     surf(5, sd); inst(W.plain, cx, h + 0.15, cz, w + 0.3, 0.3, d + 0.3, 0x6a6864, b.parts); surf(wl < 3 ? 3 : wl, sd);
     b.cols.push(W.addCol(x0 - 0.15, h, z0 - 0.15, x1 + 0.15, h + 0.3, z1 + 0.15, b));
-    // parapet around the roof, a ledge above the shop floor and a ceiling lamp inside
-    for (const [px, pz, sx, sz] of [[cx, z0, w + 0.3, 0.25], [cx, z1, w + 0.3, 0.25], [x0, cz, 0.25, d + 0.3], [x1, cz, 0.25, d + 0.3]]) { inst(W.plain, px, h + 0.6, pz, sx, 0.7, sz, col, b.parts); inst(W.plain, px, FH + 0.1, pz, sx === 0.25 ? 0.5 : w + 0.5, 0.28, sz === 0.25 ? 0.5 : d + 0.5, roofCol, b.parts); }
+    // a ladder up one wall; it starts below the pavement so the rungs line up with the climbing animation
+    const lad = b.lad = ladderSpot(cx, cz, w, d, h, side, ds); lad.b = b;
+    for (let y = -1.7; y < h + 1.2; y += 3.6) inst(W.ladder, lad.x + lad.nx * 0.3, y, lad.z + lad.nz * 0.3, 1, 1, 1, 0xd0a02c, b.parts, Math.atan2(lad.nx, lad.nz));
+    // parapet around the roof (open where the ladder comes up), a ledge above the shop floor and a ceiling lamp inside
+    for (const [px, pz, sx, sz] of [[cx, z0, w + 0.3, 0.25], [cx, z1, w + 0.3, 0.25], [x0, cz, 0.25, d + 0.3], [x1, cz, 0.25, d + 0.3]]) {
+      const here = lad.nx ? px === lad.x && sx === 0.25 : pz === lad.z && sz === 0.25, al = sx === 0.25, c0 = al ? pz : px, hl = (al ? sz : sx) / 2;
+      for (const [a, e] of here ? [[c0 - hl, lad.u - 0.6], [lad.u + 0.6, c0 + hl]] : [[c0 - hl, c0 + hl]]) { const m = (a + e) / 2, L = e - a, X = al ? px : m, Z = al ? m : pz, SX = al ? 0.25 : L, SZ = al ? L : 0.25; inst(W.plain, X, h + 0.6, Z, SX, 0.7, SZ, col, b.parts); b.cols.push(W.addCol(X - SX / 2, h + 0.3, Z - SZ / 2, X + SX / 2, h + 0.95, Z + SZ / 2, b)); }
+      inst(W.plain, px, FH + 0.1, pz, sx === 0.25 ? 0.5 : w + 0.5, 0.28, sz === 0.25 ? 0.5 : d + 0.5, roofCol, b.parts); }
     inst(W.lamp, cx, FH - 0.04, cz, Math.min(2.4, w * 0.3), 0.06, 0.5, 0xffffff, b.parts);
     surf(-1, sd); const nu = 1 + Math.floor(rng() * 3);
     for (let i = 0; i < nu; i++) {
       const sx = 1.4 + rng() * 2, sz = 1.4 + rng() * 2, sy = 0.8 + rng() * 1.6;
       const ux = cx + (rng() - 0.5) * (w - sx - 1), uz = cz + (rng() - 0.5) * (d - sz - 1);
+      if (Math.abs(ux - lad.x) < sx / 2 + 1.5 && Math.abs(uz - lad.z) < sz / 2 + 1.5) continue; // keep the ladder exit clear
       inst(W.plain, ux, h + 0.3 + sy / 2, uz, sx, sy, sz, 0x8d9093, b.parts);
       b.cols.push(W.addCol(ux - sx / 2, h + 0.3, uz - sz / 2, ux + sx / 2, h + 0.3 + sy, uz + sz / 2, b));
     }
@@ -545,17 +584,82 @@
     if (side === 2) shelf(cx, z1 - T - 0.4, w * 0.55, 0.7);
     if (side === 3) shelf(cx, z0 + T + 0.4, w * 0.55, 0.7);
     if (w > 8 && d > 8) { const px = cx + (side < 2 ? 0 : (rng() < 0.5 ? -1 : 1) * w * 0.25), pz = cz + (side < 2 ? (rng() < 0.5 ? -1 : 1) * d * 0.25 : 0); inst(W.plain, px, 0.5, pz, 1.6, 1.0, 1.6, 0x3b3330, b.parts); b.cols.push(W.addCol(px - 0.8, 0, pz - 0.8, px + 0.8, 1.0, pz + 0.8, b)); }
+    // everything that rides down when the building loses storeys
+    for (const p of b.parts) if (p.mesh === W.ladder || p.m.elements[13] > h - 1) { p.roof = true; p.m0 = p.m.clone(); } b.body.part.m0 = b.body.part.m.clone(); b.body.part.roof = false;
+    for (const c of b.cols) if (c.miny >= h - 0.01) { c.roof = true; c.y0 = c.miny; c.y1 = c.maxy; }
     W.buildings.push(b);
     const np = 1 + Math.floor(rng() * 2.6);
     for (let i = 0; i < np; i++) W.spawnPickup(G.items.randomItem(rng), new V(cx + (rng() - 0.5) * w * 0.35, 0.6, cz + (rng() - 0.5) * d * 0.35));
+    if (rng() < 0.6) W.spawnPickup(G.items.randomItem(rng), new V(cx + (rng() - 0.5) * w * 0.6, h + 0.9, cz + (rng() - 0.5) * d * 0.6)); // loot on the roof
     return b;
   }
+
+  // ---------- partial destruction ----------
+  function rubbleAt(b, px, pz, sx, sy, sz, rc, solid, yaw) {
+    let idx; if (W.rubFree.length) { idx = W.rubFree.pop(); _q.setFromAxisAngle(G.UP, yaw); W.plain.setMatrixAt(idx, _m.compose(_p.set(px, sy / 2, pz), _q, _s.set(sx, sy, sz))); W.plain.setColorAt(idx, _c.set(rc)); }
+    else idx = inst(W.plain, px, sy / 2, pz, sx, sy, sz, rc, null, yaw);
+    if (idx >= 0) b.rubble.push({ i: idx, c: solid ? W.addCol(px - sx / 2, 0, pz - sz / 2, px + sx / 2, sy * 0.85, pz + sz / 2, null) : null });
+  }
+  function dustAt(x, y, z, vx, vy, vz, s, life) { DUSTC.setRGB(0.5, 0.46, 0.41).multiplyScalar(0.55 + Math.random() * 0.45); G.fx.N.spawn(x, y, z, vx, vy, vz, DUSTC, s, life, -0.03, 1.2, s * 0.8, 0.6, 1); }
+  // knock one wall panel out: chunks fly, the pane goes, rubble stays and the hole is really open
+  W.breakPanel = function (b, pn, from, fromNet, quiet) {
+    if (!b.alive || pn.off) return; pn.off = true; pn.hp = 0; pn.c.dead = true; pn.part.mesh.setMatrixAt(pn.part.i, ZERO); pn.part.mesh.instanceMatrix.needsUpdate = true;
+    if (pn.c.panes) for (const p of pn.c.panes.values()) W.shatter(p, null, true);
+    const nx = pn.ax === 1 ? 1 : 0, nz = 1 - nx, out = Math.sign((pn.x - b.x) * nx + (pn.z - b.z) * nz) || 1, dir = from ? (Math.sign((pn.x - from.x) * nx + (pn.z - from.z) * nz) || -out) : -out;
+    for (let i = 0; i < 3; i++) { const u = (Math.random() - 0.5) * pn.w, o = (Math.random() - 0.3) * 1.6 * dir, s = 0.25 + Math.random() * 0.5; rubbleAt(b, pn.x + nx * o + nz * u, pn.z + nz * o + nx * u, s * 1.5, 0.12 + Math.random() * 0.3, s, i ? b.color : 0x6d655c, false, Math.random() * 3); }
+    W.plain.instanceMatrix.needsUpdate = true; W.plain.instanceColor.needsUpdate = true;
+    const at = new V(pn.x, (pn.y0 + pn.y1) / 2, pn.z);
+    if (!quiet && at.distanceToSquared(G.camera.position) < 14400) {
+      const n = G.quality > 0 ? 9 : 4; for (let i = 0; i < n; i++) { const u = (Math.random() - 0.5) * pn.w, y = pn.y0 + Math.random() * (pn.y1 - pn.y0), k = dir * (3 + Math.random() * 8); G.phys.addDebris(new V(pn.x + nz * u + nx * dir * 0.4, Math.max(0.3, y), pn.z + nx * u + nz * dir * 0.4), new V(nx * k + (Math.random() - 0.5) * 3, Math.random() * 4, nz * k + (Math.random() - 0.5) * 3), new V(0.25 + Math.random() * 0.6, 0.2 + Math.random() * 0.4, 0.2 + Math.random() * 0.4), b.color, 14 + Math.random() * 10, 0.7); }
+      for (let i = 0; i < 8; i++) dustAt(pn.x + nz * (Math.random() - 0.5) * pn.w, pn.y0 + Math.random() * 3, pn.z + nx * (Math.random() - 0.5) * pn.w, nx * dir * Math.random() * 5, Math.random() * 1.5, nz * dir * Math.random() * 5, 1 + Math.random() * 1.6, 1.5 + Math.random() * 2);
+      G.sfx('crumble', at, 0.9, 1.2 + Math.random() * 0.3); G.sfx('glass', at, 0.5);
+    }
+    if (!fromNet && G.net) G.net.send({ t: 'bp', b: b.id, p: pn.id });
+    let off = 0; for (const q of b.panels) if (q.off) off++; if (!fromNet && off > b.panels.length * 0.6) W.destroyBuilding(b, from);
+  };
+  // storeys crumble away from the top; n is how many are gone in total
+  W.loseStoreys = function (b, n, fromNet, quiet) {
+    n = Math.min(n, Math.round((b.h0 - 4.2) / 3.6) - 1); if (!b.alive || b.fall || n <= b.lost) return;
+    const gone = n - b.lost, y = b.h0 - b.lost * 3.6; b.lost = n; if (quiet) { b.drop = n * 3.6 - 0.01; b.dropV = 0.1; }
+    else {
+      const cen = new V(b.x, y - 1.5, b.z), N = G.quality > 0 ? 16 : 6; G.sfx('crumble', cen, 1.6, 0.9); G.fx.shake(0.45 * G.clamp(1 - cen.distanceTo(G.camera.position) / 90, 0, 1));
+      for (let i = 0; i < N * Math.min(2, gone); i++) { const s = Math.floor(Math.random() * 4), o = Math.random() - 0.5, x = b.x + (s < 2 ? (s ? 1 : -1) * (b.w / 2 + 0.4) : o * b.w), z = b.z + (s < 2 ? o * b.d : (s === 3 ? 1 : -1) * (b.d / 2 + 0.4)), k = 1.5 + Math.random() * 5, L = Math.hypot(x - b.x, z - b.z) || 1; G.phys.addDebris(new V(x, y - Math.random() * 3.4, z), new V((x - b.x) / L * k, Math.random() * 3, (z - b.z) / L * k), new V(0.4 + Math.random() * 1.3, 0.3 + Math.random() * 0.8, 0.4 + Math.random() * 1.1), Math.random() < 0.7 ? b.color : 0x6d655c, 18 + Math.random() * 12, 1); }
+    }
+    if (!fromNet && G.net) G.net.send({ t: 'bs', b: b.id, n });
+  };
+  function setDrop(b, d) {
+    const dd = d - b.drop, was = b.h; b.drop = d; b.h = b.h0 - d; b.lad.top = b.h + 0.3;
+    for (const p of b.parts) if (p.roof) { p.m.elements[13] = p.m0.elements[13] - d; p.mesh.setMatrixAt(p.i, p.m); }
+    const bp = b.body.part, sy = b.h - 4.2; bp.m.copy(bp.m0); bp.m.elements[5] = sy; bp.m.elements[13] = 4.2 + sy / 2; bp.mesh.setMatrixAt(bp.i, bp.m); b.body.col.maxy = b.h;
+    for (const c of b.cols) if (c.roof) { c.miny = c.y0 - d; c.maxy = c.y1 - d; }
+    if (dd > 0) for (const k of W.pickups) if (k.act && k.p.y > was && Math.abs(k.p.x - b.x) < b.w / 2 + 1 && Math.abs(k.p.z - b.z) < b.d / 2 + 1) k.p.y -= dd;
+    flush();
+  }
+  function stepDrop(b, dt) {
+    const t = b.lost * 3.6; b.dropV += 20 * dt; let d = b.drop + b.dropV * dt; const done = d >= t; if (done) { d = t; if (b.dropV > 3) { G.sfx('land', new V(b.x, b.h, b.z), 1.4, 0.6); G.fx.shake(0.25 * G.clamp(1 - Math.hypot(b.x - G.camera.position.x, b.z - G.camera.position.z) / 70, 0, 1)); } b.dropV = 0; } setDrop(b, d);
+    const n = (G.quality > 0 ? 5 : 2) * (done ? 4 : 1); for (let i = 0; i < n; i++) { const s = Math.floor(Math.random() * 4), o = Math.random() - 0.5, x = b.x + (s < 2 ? (s ? 1 : -1) * b.w / 2 : o * b.w), z = b.z + (s < 2 ? o * b.d : (s === 3 ? 1 : -1) * b.d / 2); dustAt(x, b.h - 0.3, z, (x - b.x) * 0.5, Math.random() * 1.5 - 0.5, (z - b.z) * 0.5, 1.6 + Math.random() * 2.2, 2 + Math.random() * 2.5); }
+  }
+  function mend(b) { // back to the full, undamaged building
+    b.hp = b.maxHp; b.lost = 0; b.dropV = 0; for (const p of b.panels) { if (p.off) { p.off = false; p.c.dead = false; p.part.mesh.setMatrixAt(p.part.i, p.part.m); } p.hp = 70; } if (b.drop) setDrop(b, 0);
+    for (const r of b.rubble) { W.plain.setMatrixAt(r.i, ZERO); if (r.c) r.c.dead = true; W.rubFree.push(r.i); } b.rubble = [];
+  }
+  // every kind of damage to a building goes through here
+  W.hurt = function (b, dmg, p, owner) {
+    if (!b.alive || b.fall || !(dmg > 0)) return; b.hp -= dmg; const me = owner && owner === G.player;
+    if (b.hp <= 0) { W.destroyBuilding(b, p); if (me) { G.game.addScore(10); G.ui.feed('You brought down a building'); } return; }
+    const fl = Math.round((b.h0 - 4.2) / 3.6), want = Math.floor((1 - b.hp / b.maxHp) * fl * 0.75); if (want > b.lost) { W.loseStoreys(b, want); if (me) G.game.addScore(2); }
+  };
+  W.blastWalls = function (b, p, r, dmg) {
+    for (const q of b.panels) { if (q.off) continue; const hx = q.ax === 1 ? 0.2 : q.w / 2, hz = q.ax === 1 ? q.w / 2 : 0.2, d = Math.hypot(Math.max(0, Math.abs(p.x - q.x) - hx), Math.max(0, q.y0 - p.y, p.y - q.y1), Math.max(0, Math.abs(p.z - q.z) - hz)); if (d > r) continue; q.hp -= dmg * (1 - d / r); if (q.hp <= 0) W.breakPanel(b, q, p); if (!b.alive) return; }
+  };
 
   W.destroyBuilding = function (b, src, fromNet) {
     if (!b || !b.alive) return;
     b.alive = false; b.hp = 0;
     for (const c of b.cols) c.dead = true;
     for (const p of b.panes) W.shatter(p, null, true);
+    if (src && src.x === undefined) src = null;
+    for (const k of W.pickups) if (k.act && k.p.y > 2 && Math.abs(k.p.x - b.x) < b.w / 2 + 1 && Math.abs(k.p.z - b.z) < b.d / 2 + 1) k.vy = -9;
     G.fx.clearDecals(b);
     // the whole building goes down: it drops into its own dust cloud and leans away from the blast
     const fa = src ? Math.atan2(b.x - src.x, b.z - src.z) : Math.random() * 6.28; b.fall = { t: 0, dir: 1, ax: new V(Math.cos(fa), 0, -Math.sin(fa)), lean: 0.08 + Math.random() * 0.2 };
@@ -584,14 +688,12 @@
     G.chars.areaHit(cen, Math.max(b.w, b.d) * 0.7, 35, null, 9, true);
     if (!fromNet && G.net) G.net.send({ t: 'bd', b: b.id });
   };
-  function flush() { for (const m of [W.plain, W.facade, W.lamp, W.sign, W.sig, W.pole, W.trunk, W.crown]) m.instanceMatrix.needsUpdate = true; }
+  function flush() { for (const m of [W.plain, W.facade, W.lamp, W.sign, W.sig, W.pole, W.trunk, W.crown, W.ladder]) m.instanceMatrix.needsUpdate = true; }
   function raise(b) {
-    b.alive = true; b.hp = b.maxHp;
+    b.alive = true; mend(b);
     b.fall = { t: 0, dir: -1, ax: new V(1, 0, 0), lean: 0 };
     for (const p of b.panes) { p.on = true; W.glass.setMatrixAt(p.i, p.m); } W.glass.instanceMatrix.needsUpdate = true;
     for (const c of b.cols) c.dead = false;
-    for (const r of b.rubble) { W.plain.setMatrixAt(r.i, ZERO); r.c.dead = true; W.rubFree.push(r.i); }
-    b.rubble = [];
     G.fx.sparkle(new V(b.x, b.h / 2, b.z), Math.max(b.w, b.d, b.h) / 2, 0x9fe8ff, 40);
   }
   const _a = new THREE.Matrix4(), _b = new THREE.Matrix4(), DUSTC = new THREE.Color();
@@ -604,6 +706,7 @@
     else {
       _a.makeRotationAxis(f.ax, lean); _a.setPosition(b.x, y, b.z); _b.makeTranslation(-b.x, 0, -b.z); _a.multiply(_b);
       for (const p of b.parts) p.mesh.setMatrixAt(p.i, done ? p.m : _m.multiplyMatrices(_a, p.m));
+      for (const p of b.panels) if (p.off) p.part.mesh.setMatrixAt(p.part.i, ZERO);
     }
     setAT(b, 3, done ? 0 : y); if (done) { b.fall = null; b._hd = -1; }
     flush();
@@ -628,13 +731,14 @@
   W.rebuildAll = function () {
     let any = false;
     for (const b of W.buildings) {
-      if (b.alive) { b.hp = b.maxHp; continue; }
+      if (b.alive) { if (b.lost || b.rubble.length) { mend(b); for (const p of b.panes) { p.on = true; W.glass.setMatrixAt(p.i, p.m); } W.glass.instanceMatrix.needsUpdate = true; any = true; } b.hp = b.maxHp; continue; }
       any = true; raise(b);
     }
     for (const p of W.props) if (!p.alive) { any = true; p.alive = true; p.col.dead = false; for (const q of p.parts) q.mesh.setMatrixAt(q.i, q.m); }
     if (any) flush();
   };
-  W.damageArea = function (p, r, dmg, src) {
+  W.damageArea = function (p, r, dmg, src, owner) {
+    const mine = owner && owner.team === 'player' ? 1.9 : 1;
     if (dmg > 4) W.breakGlass(p.x, p.y, p.z, r * 1.5);
     if (p.y < 8 && dmg > 1) for (const q of W.props) if (q.alive && (q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z) < r * r * 0.6) W.breakProp(q, _p.set(q.x - p.x, 0, q.z - p.z).clone().multiplyScalar(2));
     for (const b of W.buildings) {
@@ -642,8 +746,7 @@
       const dx = Math.max(Math.abs(p.x - b.x) - b.w / 2, 0), dz = Math.max(Math.abs(p.z - b.z) - b.d / 2, 0), dy = Math.max(p.y - b.h, 0);
       const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (d > r) continue;
-      b.hp -= dmg * (1 - d / r * 0.7);
-      if (b.hp <= 0) W.destroyBuilding(b, src || p);
+      W.hurt(b, dmg * mine * (1 - d / r * 0.7), src || p, owner); if (b.alive && p.y < 4.2 + r && dmg < 1e5) W.blastWalls(b, p, r * 0.85, dmg * mine);
     }
   };
   W.buildingAt = function (p) {
@@ -692,11 +795,11 @@
     W.pkTimer += dt;
     if (W.pkTimer > 15) {
       W.pkTimer = 0;
-      if (n < W.buildings.length * 1.4) for (let i = 0; i < 6; i++) { const b = W.randomBuilding(); if (b) W.spawnPickup(G.items.randomItem(), new V(b.x + (Math.random() - 0.5) * b.w * 0.4, 0.6, b.z + (Math.random() - 0.5) * b.d * 0.4)); }
+      if (n < W.buildings.length * 1.4) for (let i = 0; i < 6; i++) { const b = W.randomBuilding(); if (b) W.spawnPickup(G.items.randomItem(), new V(b.x + (Math.random() - 0.5) * b.w * 0.4, 0.6, b.z + (Math.random() - 0.5) * b.d * 0.4)); if (i < 2 && b) { const r = W.randomBuilding(); if (r) W.spawnPickup(G.items.randomItem(), new V(r.x + (Math.random() - 0.5) * r.w * 0.6, r.h + 0.9, r.z + (Math.random() - 0.5) * r.d * 0.6)); } }
     }
     // damaged buildings smoke
     for (const b of W.buildings) {
-      if (b.fall) stepFall(b, dt);
+      if (b.fall) stepFall(b, dt); else if (b.alive && b.lost && b.drop < b.lost * 3.6) stepDrop(b, dt);
       if (b.alive) { const hd = Math.round((1 - b.hp / b.maxHp) * 20) / 20; if (hd !== b._hd) { b._hd = hd; setAT(b, 2, hd); } }
       if (!b.alive || b.hp > b.maxHp * 0.6) continue;
       b.smoke += dt;

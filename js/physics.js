@@ -263,7 +263,7 @@
   };
 
   // ---------- driving ----------
-  P.nearCar = function (c, r) { let best = null, bd = r || 3.1; for (const b of P.bodies) { if (b.kind !== 'car' || b.dead || b.burnt || b.pilot) continue; const d = Math.hypot(b.pos.x - c.pos.x, b.pos.z - c.pos.z); if (d < bd && Math.abs(b.pos.y - c.pos.y) < 2.5) { bd = d; best = b; } } return best; };
+  P.nearCar = function (c, r) { let best = null, bd = r || 4; for (const b of P.bodies) { if (b.kind !== 'car' || b.dead || b.burnt || b.pilot) continue; const d = Math.hypot(b.pos.x - c.pos.x, b.pos.z - c.pos.z); if (d < bd && Math.abs(b.pos.y - c.pos.y) < 2.5) { bd = d; best = b; } } return best; };
   P.enterCar = function (c, b) {
     if (c.car || b.pilot || b.burnt || c.rag || c.dead) return; if (c.hold) G.chars.release(c, 0);
     if (b.drv) { // the driver gets thrown out
@@ -293,12 +293,12 @@
     if (b.skid) { for (const s of [-1, 1]) { _v.set(b.pos.x - nfx * 1.35 + rx * 0.8 * s, 0.05, b.pos.z - nfz * 1.35 + rz * 0.8 * s); G.fx.skid(_v, ny); if (Math.random() < 0.5) G.fx.smoke(_v, 1, 0.7, 0xbcbcbc, 0.3); } if (Math.random() < dt * 8) G.sfx('skid', b.pos, 0.5); }
     // nose and tail hit walls
     const v0 = b.vel.length(); for (const k of [1.25, -1.25]) { _v.set(b.pos.x + nfx * k, b.pos.y, b.pos.z + nfz * k); const x = _v.x, z = _v.z; if (v0 > 6) G.world.breakNear(_v.x, _v.z, 1.4, b.vel); if (G.world.sphereCollide(_v, 0.95, b.vel, 0.2)) { b.pos.x += _v.x - x; b.pos.z += _v.z - z; } }
-    crash(b, v0 - b.vel.length());
+    if (crash(b, v0 - b.vel.length())) { b.vel.set(nfx * v0 * 0.6, b.vel.y, nfz * v0 * 0.6); } // smashed through a wall: keep going
   }
   function crash(b, dv) {
     if (dv < 5) return; G.sfx('crash', b.pos, Math.min(1.5, dv / 12)); G.fx.spark(_v.copy(b.pos).addScaledVector(_w.set(0, 0, 1).applyQuaternion(b.q), 1.9), 14, 0xffd080, 8); G.fx.shards(_v, 0.8, 0.8, null, 10);
-    const bl = G.world.buildingAt(_w.set(b.pos.x + Math.sin(P.yawOf(b)) * 3.2, 1, b.pos.z + Math.cos(P.yawOf(b)) * 3.2)); if (bl) { bl.hp -= dv * 4; G.world.breakGlass(b.pos.x, 1, b.pos.z, 4.5); if (bl.hp <= 0) G.world.destroyBuilding(bl, b.pos.clone()); }
-    if (b.pilot === G.player) G.fx.shake(Math.min(0.7, dv / 25)); if (b.pilot && dv > 17) G.chars.damage(b.pilot, (dv - 15) * 1.6, null); P.damage(b, dv * 2.4, null);
+    const bl = G.world.buildingAt(_w.set(b.pos.x + Math.sin(P.yawOf(b)) * 3.2, 1, b.pos.z + Math.cos(P.yawOf(b)) * 3.2)); let thru = false; if (bl) { G.world.breakGlass(b.pos.x, 1, b.pos.z, 4.5); const n0 = bl.panels.reduce((s, q) => s + (q.off ? 1 : 0), 0), me = b.pilot || b.owner; if (dv > 8) G.world.blastWalls(bl, _v.set(b.pos.x + Math.sin(P.yawOf(b)) * 2.3, 1, b.pos.z + Math.cos(P.yawOf(b)) * 2.3).clone(), 2.1, dv * 11); G.world.hurt(bl, dv * 4, b.pos.clone(), me); thru = bl.panels.reduce((s, q) => s + (q.off ? 1 : 0), 0) > n0; }
+    if (b.pilot === G.player) G.fx.shake(Math.min(0.7, dv / 25)); if (b.pilot && dv > 17) G.chars.damage(b.pilot, (dv - 15) * 1.6, null); P.damage(b, dv * (thru ? 1.1 : 2.4), null); return thru;
   }
 
   P.update = function (dt) {

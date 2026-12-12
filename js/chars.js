@@ -166,6 +166,16 @@
     const a = c.anim, s = a.spd / Math.max(0.5, c.scale), t = G.time + c.seed;
     const walk = G.clamp(s / 2, 0, 1), run = G.clamp((s - 3) / 4, 0, 1), ph = a.phase;
     L[1].y += Math.sin(t * 2) * 0.008; L[0].y += Math.sin(t * 2) * 0.01;
+    if (c.climb) { // hands and feet take turns on the rungs, driven by height so it also matches for other players
+      for (let q = 0; q < 2; q++) {
+        const s = q ? -1 : 1, h = q ? 6 : 4, e = q ? 5 : 3, f = q ? 10 : 8, kn = q ? 9 : 7, fr = x => x - Math.floor(x);
+        let k = fr((c.pos.y - 0.2) / 0.8 + q * 0.5), g = k < 0.5 ? 0 : Math.sin((k - 0.5) * 2 * Math.PI), y = k < 0.5 ? 1.9 - k * 0.8 : G.lerp(1.5, 1.9, (k - 0.5) * 2);
+        L[h].set(0.17 * s, y, 0.27 - g * 0.09); L[e].set(0.45 * s, y - 0.35, 0.08);
+        k = fr(c.pos.y / 0.8 + q * 0.5 + 0.5); g = k < 0.5 ? 0 : Math.sin((k - 0.5) * 2 * Math.PI); y = k < 0.5 ? 0.56 - k * 0.8 : G.lerp(0.16, 0.56, (k - 0.5) * 2);
+        L[f].set(0.12 * s, y, 0.18 - g * 0.08); L[kn].set(0.2 * s, y + 0.4, 0.3);
+      }
+      const r = Math.sin(c.pos.y / 0.8 * 6.28318) * 0.02; L[1].x += r; L[0].x += r; solveLimbs(); return;
+    }
     const sw0 = Math.sin(t * 0.6) * 0.012; L[1].x += sw0; L[0].x += sw0 * 1.4; L[2].x += sw0 * 0.6;
     if (!c.onGround && c.air > 0.15 && !c.T.ghost) {
       const up = c.vel.y > 0, fl = G.clamp(-c.vel.y / 14, 0, 1), w = Math.sin(t * 11) * 0.12 * fl;
@@ -233,6 +243,7 @@
   C.ragdoll = function (c, minT) {
     if (c.kind === 'remote') return;
     if (c.car) { if (!c.dead) return; G.phys.exitCar(c); }
+    c.climb = null;
     if (!c.rag) { c.rag = true; c.ragT = 0; c.blend = 0; c.emote = -1; c.act = null; }
     c.ragMin = Math.max(c.ragMin && c.rag && c.ragT < c.ragMin ? c.ragMin - c.ragT : 0, minT == null ? 1.8 : minT); c.ragT = 0;
     if (c.hold) C.release(c, 0);
@@ -243,7 +254,7 @@
     if (rag) C.ragdoll(c, minT);
     if (c.car) return;
     if (c.rag) { for (let i = 0; i < NP; i++) c.pv[i].addScaledVector(v, i === idx ? 1.6 : 1); }
-    else c.vel.add(v);
+    else { if (c.climb) { c.climb = null; c.grabT = G.time + 0.6; c.onGround = false; } c.vel.add(v); }
   };
   function ragStep(c, dt) {
     const g = 22 * G.mods.gravity * (c.st.lowgrav > 0 ? 0.35 : 1), s = c.scale, P = c.pts, Vv = c.pv, wl = G.mods.water, wind = G.mods.wind;
@@ -386,7 +397,7 @@
   C.hostile = (a, b) => a !== b && !b.dead && (a.team === 'enemy' ? b.team !== 'enemy' : (b.team === 'enemy' || (a.team === 'player' && b.team === 'player') || b.team === 'decoy' && a.team !== 'player'));
 
   // ---------------- moves (attacks + interactions) ----------------
-  C.startEmote = function (c, i) { if (c.rag || c.dead) return; c.emote = i; c.emoteT = G.time; c.act = null; };
+  C.startEmote = function (c, i) { if (c.rag || c.dead || c.climb) return; c.emote = i; c.emoteT = G.time; c.act = null; };
   C.act = function (c, k, cb) {
     if (c.rag || c.dead || c.act) return false;
     if (c.st.frozen > 0) return false;
@@ -514,7 +525,8 @@
         } else { c.wish.copy(_v.divideScalar(d)); c.wantSpeed = 0.75 + (c.seed % 1) * 0.35; }
       }
     } else {
-      if (a.retarget <= 0) { a.retarget = 0.4 + Math.random() * 0.4; a.target = findTarget(c); }
+      if (a.retarget <= 0) { a.retarget = 0.4 + Math.random() * 0.4; a.target = findTarget(c); a.lad = a.target && !T.gun && !T.ghost && c.scale < 1.3 && a.target.pos.y > c.pos.y + 3 ? G.world.ladderFor(a.target.pos) : null; }
+      if (c.climb) { c.climbV = 1; return; }
       const t = a.target && !a.target.removed && !a.target.dead ? a.target : null;
       if (!t) { a.wt -= dt; if (a.wt <= 0) { a.wt = 3 + Math.random() * 4; a.wdir = Math.random() * 6.28; } c.wish.set(Math.sin(a.wdir), 0, Math.cos(a.wdir)); c.wantSpeed = 0.4; }
       else {
@@ -525,6 +537,11 @@
           if (dist > 17) c.wish.set(ux, 0, uz); else if (dist < 7) c.wish.set(-ux, 0, -uz); else { c.wish.set(-uz * a.strafe, 0, ux * a.strafe); c.wantSpeed = 0.5; if (Math.random() < dt * 0.3) a.strafe *= -1; }
           c.yaw = Math.atan2(dx, dz); c.pitch = Math.atan2(t.pts[1].y - c.pts[1].y, dist);
           if (a.cd <= 0 && dist < 50 && c.st.stun <= 0) { a.cd = (1 / T.rate) * (0.7 + Math.random() * 0.6); if (los(c, t)) G.items.npcShoot(c, t); }
+        } else if (a.lad && a.lad.b.alive) { // the target is on a roof: run around to the ladder and climb after them
+          const l = a.lad, b = l.b, out = (c.pos.x - l.x) * l.nx + (c.pos.z - l.z) * l.nz, lat = (c.pos.x - l.x) * l.nz - (c.pos.z - l.z) * l.nx; let gx = l.x + l.nx * 0.7, gz = l.z + l.nz * 0.7;
+          if (out < 0.28) { if (l.nx) { gz = b.z + (c.pos.z > b.z ? 1 : -1) * (b.d / 2 + 1); gx = l.x + l.nx; } else { gx = b.x + (c.pos.x > b.x ? 1 : -1) * (b.w / 2 + 1); gz = l.z + l.nz; } }
+          else if (out < 1 && Math.abs(lat) < 0.5 && !(c.grabT > G.time)) C.grab(c, l, false);
+          const ex = gx - c.pos.x, ez = gz - c.pos.z, ed = Math.hypot(ex, ez) || 1; c.wish.set(ex / ed, 0, ez / ed); c.yaw = Math.atan2(ex, ez);
         } else {
           const reach = (T.range || 1.35) * c.scale + 0.25 * t.scale;
           if (dist > reach * 0.85 || Math.abs(t.pos.y - c.pos.y) > 1.5 * c.scale) c.wish.set(ux, 0, uz);
@@ -545,10 +562,30 @@
     if (c.wish.lengthSq() > 0.01 && c.team === 'neutral') c.yaw = Math.atan2(c.wish.x, c.wish.z);
   }
 
+  // ---------------- ladders ----------------
+  function ease(c, k) { for (let i = 0; i < NP; i++) c.from[i].copy(c.pts[i]); c.blend = k; }
+  C.grab = function (c, l, top) {
+    if (c.climb || c.rag || c.dead || c.car) return; if (c.hold) C.release(c, 0);
+    ease(c, 0.6); c.climb = l; c.climbV = 0; c.act = null; c.emote = -1; c.grapple = null; c.vel.set(0, 0, 0); if (top) c.pos.y = l.top - 0.35; G.sfx('metal', c === G.player ? null : c.pos, 0.25, 1.5);
+  };
+  function climb(c, dt) { // returns true while on the ladder
+    const l = c.climb, s = c.scale;
+    if (!l.b.alive || l.b.fall) { c.climb = null; c.onGround = false; return false; }
+    if (c.wantJump) { c.climb = null; c.grabT = G.time + 0.5; c.onGround = false; c.vel.set(l.nx * 6, 5.5, l.nz * 6); c.wish.set(0, 0, 0); if (c === G.player) G.sfx('jump', null, 0.5); return false; }
+    const v = (c.st.frozen > 0 ? 0 : c.climbV || 0) * (c.team === 'player' ? 6.5 : 3.6) * (c.st.fast > 0 ? 1.6 : 1) * (v0 => v0 < 0 ? 1.5 : 1)(c.climbV || 0), y0 = c.pos.y, o = 0.3 + 0.28 * s;
+    c.vel.set(0, G.damp(c.vel.y, v, 16, dt), 0); c.pos.x = G.damp(c.pos.x, l.x + l.nx * o, 16, dt); c.pos.z = G.damp(c.pos.z, l.z + l.nz * o, 16, dt); c.pos.y += c.vel.y * dt;
+    let d = Math.atan2(-l.nx, -l.nz) - c.yaw; while (d > Math.PI) d -= 6.28319; while (d < -Math.PI) d += 6.28319; c.yaw += d * Math.min(1, dt * 14);
+    c.onGround = true; c.air = 0; c.anim.spd = 0;
+    if (Math.floor(y0 / 0.4) !== Math.floor(c.pos.y / 0.4) && (c === G.player || c.pos.distanceToSquared(G.camera.position) < 300)) G.sfx('step', c === G.player ? null : c.pos, 0.22, 1.7 + Math.random() * 0.2);
+    if (c.pos.y <= 0) { c.pos.y = 0; if (v < 0) { ease(c, 0.5); c.climb = null; c.grabT = G.time + 0.4; } }
+    else if (c.pos.y >= l.top) { ease(c, 0.6); c.climb = null; c.grabT = G.time + 0.5; c.pos.set(l.x + l.nx * 0.25, l.top, l.z + l.nz * 0.25); c.vel.set(-l.nx * 5, 0, -l.nz * 5); }
+    return true;
+  }
   // ---------------- movement ----------------
   const DUST = new Col(0x8f887c), SPL = new Col(0xa9bac6);
   C.stride = v => Math.min(v, 2.5) * 3.5 + Math.max(0, v - 2.5) * 0.85; // steps get longer, not just quicker
   function move(c, dt) {
+    if (c.climb && climb(c, dt)) return;
     const m = G.mods, s = c.scale, st = c.st;
     const isP = c.team === 'player';
     let spd = c.speed * c.wantSpeed * (isP ? m.speed : 1) * (st.glue > 0 ? 0.4 : 1) * (st.fast > 0 ? 1.8 : 1) * (0.75 + 0.25 * s);
@@ -668,15 +705,32 @@
   const CUBES = [[11, 3, 0.16, 0.34, 0.17, 0.14], [3, 4, 0.14, 0.34, 0.15, 0.16, 0.16, 0.13, 0.17, 0.33, 0], [12, 5, 0.16, 0.34, 0.17, 0.14], [5, 6, 0.14, 0.34, 0.15, 0.16, 0.16, 0.13, 0.17, 0.33, 0], [13, 7, 0.18, 0.42, 0.21, 0.2], [7, 8, 0.16, 0.4, 0.18, 0.2, 0.18, 0.12, 0.3, 0.37, 0.05], [14, 9, 0.18, 0.42, 0.21, 0.2], [9, 10, 0.16, 0.4, 0.18, 0.2, 0.18, 0.12, 0.3, 0.37, 0.05]];
   function basis(x, y, z, sx, sy, sz, px, py, pz) { const e = _m.elements; e[0] = x.x * sx; e[1] = x.y * sx; e[2] = x.z * sx; e[3] = 0; e[4] = y.x * sy; e[5] = y.y * sy; e[6] = y.z * sy; e[7] = 0; e[8] = z.x * sz; e[9] = z.y * sz; e[10] = z.z * sz; e[11] = 0; e[12] = px; e[13] = py; e[14] = pz; e[15] = 1; return e; }
   function setI(mesh, i, e, color) { mesh.instanceMatrix.array.set(e, i * 16); color.toArray(mesh.instanceColor.array, i * 3); }
+  // first person: the arms hold the item steady in front of the eyes instead of following the third person pose
+  const vF = new V(), vR = new V(), vU = new V(), vH = new V(), vD = new V(), vE = new V();
+  function viewPts(c) {
+    const P = c._fp || (c._fp = REST.map(() => new V())), s = c.scale, cam = G.camera; for (let i = 0; i < NP; i++) P[i].copy(c.pts[i]);
+    const it = c.held != null ? G.items.ITEMS[c.held] : null, on = it && !c.rag && !c.climb && !c.hold && !c.dead && c.emote < 0 && !(c.st.dance > 0) && !(c.act && c.act.k !== 'use');
+    const k = c._vm = G.damp(c._vm || 0, on ? 1 : 0, on ? 10 : 22, G.rdt || 0.016); if (k < 0.02) return P;
+    vR.set(1, 0, 0).applyQuaternion(cam.quaternion); vU.set(0, 1, 0).applyQuaternion(cam.quaternion); vF.set(0, 0, -1).applyQuaternion(cam.quaternion);
+    const w = c.onGround ? Math.min(1, c.anim.spd / 10) : 0, bx = Math.sin(c.anim.phase) * 0.014 * w, by = -Math.abs(Math.cos(c.anim.phase)) * 0.016 * w - G.clamp(c.vel.y, -8, 8) * 0.003, gun = it && it.b.c === 'g', aim = c._ads = G.damp(c._ads || 0, G.input.aim && gun ? 1 : 0, 14, G.rdt || 0.016), kick = G.clamp(G.game.recoilV * 1.6, 0, 0.12);
+    const hand = (h, e, sh, r, u, f, side) => {
+      vH.copy(cam.position).addScaledVector(vR, (r + bx) * s).addScaledVector(vU, (u + by) * s).addScaledVector(vF, (f - kick) * s); P[h].lerp(vH, k);
+      vD.subVectors(P[h], P[sh]); const d = vD.length() || 1e-3, m = (UA + FA - 0.01) * s; vD.divideScalar(d); if (d > m) P[sh].copy(P[h]).addScaledVector(vD, -m);
+      const dd = Math.min(d, m), x = dd / 2, y = Math.sqrt(Math.max(0, UA * FA * s * s - x * x)); vE.copy(vU).multiplyScalar(-1).addScaledVector(vR, side * 0.5); vE.addScaledVector(vD, -vE.dot(vD)).normalize(); P[e].copy(P[sh]).addScaledVector(vD, x).addScaledVector(vE, y);
+    };
+    const sx = G.lerp(0.23, 0.0, aim), sy = G.lerp(-0.3, -0.27, aim);
+    if (gun) { hand(6, 5, 12, sx, sy, 0.6, 1); hand(4, 3, 11, sx - 0.1, sy - 0.09, 0.56, -1); } else hand(6, 5, 12, 0.27, -0.24, 0.48, 1);
+    return P;
+  }
   C.render = function () {
-    let bi = 0, ti = 0, ei = 0;
+    let bi = 0, ti = 0, ei = 0; const FP = G.game.fpOn;
     const cam = G.camera.position, bh = G.mods.bigHeads;
     for (const c of C.list) {
       if (c.removed) continue;
       if (ti >= 150) break;
       const far = c.pts[2].distanceToSquared(cam) > 160000;
       if ((c.st.invis > 0 && c !== G.player) || far || c.car || c.carNet) { if (c.model) c.model.visible = false; continue; }
-      const P = c.pts, s = c.scale;
+      const fpv = FP && c === G.player, P = fpv ? viewPts(c) : c.pts, s = c.scale;
       for (let k = 0; k < 6; k++) {
         tc[k].copy(c.col[k]);
         if (k === 5) continue;
@@ -707,21 +761,24 @@
       tLx.copy(tLat).addScaledVector(tHy, -tLat.dot(tHy)).normalize(); tFy.crossVectors(tLx, tHy);
       if (!c.rag && (c.hy || c.hp2)) { const a = Math.cos(c.hy), b = Math.sin(c.hy); tA.copy(tLx); tLx.multiplyScalar(a).addScaledVector(tFy, -b); tFy.multiplyScalar(a).addScaledVector(tA, b); const e = Math.cos(c.hp2 * 0.7), f = Math.sin(c.hp2 * 0.7); tA.copy(tHy); tHy.multiplyScalar(e).addScaledVector(tFy, -f); tFy.multiplyScalar(e).addScaledVector(tA, f); }
       tHc.copy(P[0]).addScaledVector(tHy, (hs - 0.36 * s) / 2);
+      if (fpv) tHc.copy(cam); // we look out from inside our own head: it is invisible from there but still casts a shadow
       setI(C.boxM, bi++, basis(tLx, tHy, tFy, hs, hs, hs, tHc.x, tHc.y, tHc.z), tc[0]);
       const eh = c.dead ? 0.04 : (G.time + c.seed) % 3.7 < 0.12 ? 0.05 : 0.28; // blink
-      for (const sd of [1, -1]) {
+      if (!fpv) for (const sd of [1, -1]) {
         tA.copy(tHc).addScaledVector(tFy, hs * 0.5).addScaledVector(tLx, sd * hs * 0.236).addScaledVector(tHy, hs * 0.083);
         setI(C.eyeM, ei++, basis(tLx, tHy, tFy, hs * 0.194, hs * eh, hs * 0.06, tA.x, tA.y, tA.z), tc[5]);
       }
-      if (c.st.shield > 0) G.fx.bubble(P[1], 1.3 * s, 0x66ccff);
-      if (c === G.player && G.mods.god) G.fx.bubble(P[1], 1.2 * s, 0xffd447);
+      if (c.st.shield > 0 && !fpv) G.fx.bubble(P[1], 1.3 * s, 0x66ccff);
+      if (c === G.player && G.mods.god && !fpv) G.fx.bubble(P[1], 1.2 * s, 0xffd447);
       // held item model
       if (c.held != null && !c.dead) {
         if (!c.model || c.modelId !== c.held) { if (c.model) G.scene.remove(c.model); c.model = G.items.model(c.held); c.modelId = c.held; G.scene.add(c.model); }
         c.model.visible = true;
         c.model.position.copy(P[6]);
-        const it = G.items.ITEMS[c.held];
-        if (!c.rag && (it.b.c === 'g' || it.b.c === 'x')) tA.set(Math.sin(c.yaw) * Math.cos(c.pitch), Math.sin(c.pitch), Math.cos(c.yaw) * Math.cos(c.pitch));
+        const it = G.items.ITEMS[c.held]; if (fpv && c._vm > 0.5 && it.b.c === 'g') c.model.position.addScaledVector(vU, 0.075 * s).addScaledVector(vF, 0.06 * s); // sits on top of the fist
+        if (fpv && c._vm > 0.5 && (it.b.c === 'g' || it.b.c === 'x')) G.camera.getWorldDirection(tA);
+        else if (!c.rag && (it.b.c === 'g' || it.b.c === 'x')) tA.set(Math.sin(c.yaw) * Math.cos(c.pitch), Math.sin(c.pitch), Math.cos(c.yaw) * Math.cos(c.pitch));
+        else if (fpv && c._vm > 0.5) tA.set(0.12, 0.8, -0.62).applyQuaternion(G.camera.quaternion);
         else tA.subVectors(P[6], P[5]).normalize().addScaledVector(tUp, 0.8).normalize();
         c.model.lookAt(tA.add(P[6]));
         c.model.scale.setScalar(s);

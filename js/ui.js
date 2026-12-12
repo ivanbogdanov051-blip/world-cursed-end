@@ -147,6 +147,8 @@
       pr.hidden = false;
       pr.innerHTML = `${G.isMobile ? 'Tap USE' : 'Press E'} to pick up <span style="color:${G.items.RAR[it.rar].c}">${esc(it.name)}</span><small>${G.items.RAR[it.rar].n} · ${esc(ds.s)}<br>${esc(ds.d)}</small>`;
     } else if (G.game.nearCar && !p.dead) { pr.hidden = false; pr.innerHTML = (G.isMobile ? 'Tap USE' : 'Press E') + ' to drive' + (G.game.nearCar.drv ? '<small>Someone is in it. They will not be happy.</small>' : ''); }
+    else if (p.climb) { pr.hidden = false; pr.innerHTML = G.isMobile ? 'Push up or down to climb<small>JUMP lets go</small>' : 'W up, S down<small>Space lets go</small>'; }
+    else if (G.game.nearLad && !p.dead && !p.car) { pr.hidden = false; pr.innerHTML = (G.isMobile ? 'Tap USE' : 'Press E') + (G.game.nearLad.at ? ' to climb down' : ' to climb'); }
     else pr.hidden = true;
     // minimap
     miniT -= dt; if (miniT <= 0) { miniT = 0.12; drawMini(); }
@@ -164,6 +166,7 @@
       if (Math.abs(b.x - p.pos.x) > R + 20 || Math.abs(b.z - p.pos.z) > R + 20) continue;
       g.fillStyle = b.alive ? (b.hp < b.maxHp * 0.5 ? 'rgba(180,110,80,0.85)' : 'rgba(150,146,138,0.85)') : 'rgba(110,40,40,0.6)';
       g.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d);
+      if (b.alive && b.lad) { g.fillStyle = '#ffce3a'; g.fillRect(b.lad.x - 1, b.lad.z - 1, 2, 2); }
     }
     for (const pk of G.world.pickups) { if (!pk.act || Math.abs(pk.p.x - p.pos.x) > R || Math.abs(pk.p.z - p.pos.z) > R) continue; g.fillStyle = G.items.RAR[G.items.ITEMS[pk.item].rar].c; g.fillRect(pk.p.x - 0.8, pk.p.z - 0.8, 1.6, 1.6); }
     for (const c of G.chars.list) {
@@ -228,7 +231,7 @@
     document.querySelectorAll('#trow .btn').forEach(b => b.addEventListener('touchstart', e => {
       e.preventDefault(); const k = b.dataset.k;
       if (k === 'kick' || k === 'push' || k === 'hold') G.game.doAct(k);
-      else if (k === 'acts') U.toggle('pact'); else if (k === 'emotes') U.toggle('pemote'); else if (k === 'codex') U.toggle('pcodex'); else if (k === 'chat') U.chatOpen();
+      else if (k === 'acts') U.toggle('pact'); else if (k === 'emotes') U.toggle('pemote'); else if (k === 'codex') U.toggle('pcodex'); else if (k === 'chat') U.chatOpen(); else if (k === 'view') G.game.toggleView();
     }, { passive: false }));
   }
 })(window.G);

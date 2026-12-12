@@ -198,6 +198,7 @@
     }
   };
   It.moveChar = function (c, p) {
+    c.climb = null;
     _v3.subVectors(p, c.pos);
     for (const q of c.pts) q.add(_v3);
     for (const q of c.from) q.add(_v3);
@@ -233,7 +234,7 @@
       const bc = col && col.owner ? col.owner.color : 0x77726a, c = new THREE.Color(bc); for (let i = 0; i < 5; i++) G.fx.N.spawn(p.x, p.y, p.z, n.x * (2 + Math.random() * 4) + (Math.random() - 0.5) * 3, n.y * 3 + Math.random() * 3, n.z * (2 + Math.random() * 4) + (Math.random() - 0.5) * 3, c, 0.04 + Math.random() * 0.06, 0.6 + Math.random() * 0.5, 16, 0.3, 0, 1);
       c.lerp(new THREE.Color(0x9a948a), 0.5); G.fx.N.spawn(p.x, p.y, p.z, n.x * 1.4, n.y + 0.4, n.z * 1.4, c, 0.25, 0.8, -0.1, 2, 0.9, 0.5, 1);
     } else G.fx.puff(p, 0x8a8478, 3, 0.25);
-    if (col && col.owner && col.owner.alive) { const b = col.owner; b.hp -= it.dmg * (it.b.bld ? 2.2 : 0.12); if (b.hp <= 0) G.world.destroyBuilding(b, p.clone()); }
+    if (col && col.owner && col.owner.alive) { const b = col.owner; G.world.hurt(b, it.dmg * (it.b.bld ? 1.6 : 0.12), p.clone(), owner); if (col.pn && b.alive) { col.pn.hp -= it.dmg * (it.b.bld ? 1.6 * it.b.bld : 0.2); if (col.pn.hp <= 0) G.world.breakPanel(b, col.pn, owner ? owner.pos : null); } }
     It.applyMod(it.m.k, it, owner, p, null, d, 1);
   }
   function homing(owner, o, d, cone) {
@@ -306,7 +307,7 @@
     }
     if (any) G.sfx(b.snd || 'punch', a.pts[6], 1, b.snd === 'pan' ? 1 : 0.9);
     else {
-      const o = a.pts[1].clone(); const hw = G.world.raycast(o.setY(Math.max(o.y, a.pos.y + 1.6)), _v3, b.rng || 2.2, _rc, true);
+      const o = a.pts[1].clone(); const hw = G.world.raycast(o.setY(b.bld ? a.pos.y + 1.1 : Math.max(o.y, a.pos.y + 1.6)), _v3, b.rng || 2.2, _rc, true);
       if (hw && _rc.col !== 'ground') { hitWorld(a, it, _rc.point.clone(), _rc.col, _v3); G.sfx('punch', _rc.point, 0.6, 0.7); }
       for (const bd of G.phys.bodies) { if (bd.kind === 'deb' || bd.dead) continue; if (bd.pos.distanceTo(o) < (b.rng || 2.2) + 1) { bd.vel.addScaledVector(_v3, (it.kb || 5) * 1.2 / bd.mass); bd.vel.y += 3; bd.sleep = 0; G.phys.damage(bd, it.dmg * 0.5, a); } }
     }

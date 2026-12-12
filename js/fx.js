@@ -266,7 +266,7 @@
     for (let i = 0; i < 12 * q; i++) { _c.setHSL(0.06 + Math.random() * 0.04, 1, 0.55); F.A.spawn(p.x, p.y + 0.3, p.z, rs(r * 2.2), 4 + Math.random() * r * 2.4, rs(r * 2.2), _c, 0.1 + Math.random() * 0.12, 1 + Math.random() * 1.8, 14, 0.6, 0, 1); if (p.y < 2) { _c.setScalar(0.12 + Math.random() * 0.12); F.N.spawn(p.x, p.y + 0.2, p.z, rs(r * 1.6), 5 + Math.random() * r * 2, rs(r * 1.6), _c, 0.1 + Math.random() * 0.22, 1.2 + Math.random(), 20, 0.3, 0, 1); } }
     G.chars.explosion(p, r, dmg, owner, opt);
     G.phys.impulse(p, r * 2.2, 14 + r * 2, 6 + r, owner);
-    if (!opt.noBld) G.world.damageArea(p, r * 1.1, dmg * 1.8, p);
+    if (!opt.noBld) G.world.damageArea(p, r * 1.1, dmg * 1.8, p, owner);
   };
   F.collapseCloud = function (b) {
     const n = Math.ceil(70 * F.q());
