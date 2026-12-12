@@ -172,7 +172,7 @@
     c.act = s.a && G.chars.ACTS[s.a] ? { k: s.a, t: Math.min(s.at + (G.time - (c.netT || G.time)), G.chars.ACTS[s.a].d - 0.01), done: true } : null;
     c.hold = s.ho ? (s.ho === N.myId ? G.player : G.chars.byId.get(s.ho) || null) : null;
     c.yawOff = c.emote === 16 ? (G.time - c.emoteT) * 12 : 0;
-    if (c.blend > 0) c.blend = Math.max(0, c.blend - dt * 2.5);
+    if (c.blend > 0) c.blend = Math.max(0, c.blend - dt * 5);
     c.vel.set(Math.sin(c.yaw) * c.anim.spd, (s.vy || 0), Math.cos(c.yaw) * c.anim.spd); G.chars.feel(c, dt);
     G.chars.placePose(c, dt);
   };

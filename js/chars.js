@@ -244,7 +244,7 @@
     if (c.kind === 'remote') return;
     if (c.car) { if (!c.dead) return; G.phys.exitCar(c); }
     c.climb = null;
-    if (!c.rag) { c.rag = true; c.ragT = 0; c.blend = 0; c.emote = -1; c.act = null; }
+    if (!c.rag) { c.rag = true; c.ragT = c.ragMin = c.restT = 0; c.blend = 0; c.emote = -1; c.act = null; }
     c.ragMin = Math.max(c.ragMin && c.rag && c.ragT < c.ragMin ? c.ragMin - c.ragT : 0, minT == null ? 1.8 : minT); c.ragT = 0;
     if (c.hold) C.release(c, 0);
   };
@@ -672,14 +672,17 @@
         let lowY = 1e9; for (const j of [2, 8, 10]) lowY = Math.min(lowY, c.pts[j].y);
         c.pos.set(c.pts[2].x, Math.max(0, lowY - 0.1), c.pts[2].z);
         c.onGround = false;
-        if (!c.dead && !c.heldBy && c.ragT > c.ragMin) {
-          let sp = 0; for (const p of c.pv) sp += p.lengthSq();
-          if (sp / NP < 2.5 || c.ragT > c.ragMin + 4) getUp(c);
+        // players are back on their feet almost as soon as they land; everyone else lies there a while
+        const me = c === G.player, min = me ? Math.min(0.5, c.ragMin * 0.3) : c.ragMin;
+        if (!c.dead && !c.heldBy) {
+          let sp = 0, vy = 0; for (const p of c.pv) { sp += p.lengthSq(); vy += p.y; }
+          c.restT = Math.abs(vy / NP) < 1.2 && sp / NP < 36 ? (c.restT || 0) + dt : 0; // landed, not just at the top of the arc
+          if (c.ragT > min && ((me ? c.restT > 0.15 : sp / NP < 2.5) || c.ragT > min + 4)) getUp(c);
         }
         if (c.heldBy && (c.heldBy.removed || c.heldBy.rag || c.heldBy.dead || (c.heldBy.kind !== 'remote' && c.heldBy.hold !== c))) { c.heldBy = null; c.ragMin = 0.8; c.ragT = 0; }
       } else {
         move(c, dt);
-        if (c.blend > 0) c.blend = Math.max(0, c.blend - dt * 2.2);
+        if (c.blend > 0) c.blend = Math.max(0, c.blend - dt * (c === G.player ? 5 : 2.2));
         feel(c, dt); placePose(c, dt);
       }
     }
