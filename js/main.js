@@ -1,7 +1,7 @@
 'use strict';
 (function (G) {
   const V = THREE.Vector3;
-  const Gm = G.game = { state: 'menu', score: 0, found: new Set(), camYaw: 0, camPitch: -0.12, dist: 4.6, name: 'Survivor', colors: [0xe0ac8a, 0xd63c3c, 0x333333, 0x222222], recoilV: 0, nearPk: null, deadT: 0 };
+  const Gm = G.game = { state: 'menu', score: 0, found: new Set(), camYaw: 0, camPitch: -0.12, dist: 4.6, name: 'Survivor', colors: [0xe0ac8a, 0x1f6fff, 0x333333, 0x222222], recoilV: 0, nearPk: null, deadT: 0 };
   G.state = 'menu';
   const _rc = {}, _v = new V(), _v2 = new V(), camT = new V(), camDir = new V(), camRight = new V(), aimPt = new V();
   const SKINS = [0xe0ac8a, 0xc68e6a, 0x8d5a3b, 0xf0d0b0, 0x6b4430];
@@ -14,18 +14,19 @@
   Gm.discover = id => { if (!Gm.found.has(id)) { Gm.found.add(id); saveT = 1; } };
   Gm.saveSeen = () => { saveT = 1; };
   function persist() { try { localStorage.setItem('wce_found', JSON.stringify([...Gm.found])); localStorage.setItem('wce_seen', JSON.stringify([...G.chaos.seen])); } catch (e) { } }
-  Gm.addScore = n => { Gm.score += n; };
+  Gm.addScore = n => { Gm.score += n * Math.max(1, G.chaos.active.length); };
 
   function buildWorld(seed) {
     G.chaos.reset(); G.items.clear(); G.chars.clear(); G.phys.clear();
     G.world.build(seed);
     const rng = G.mulberry(seed + 7);
-    for (let i = 0; i < (G.quality > 0 ? 14 : 7); i++) G.chars.spawn('civilian', G.world.randomStreet(rng));
+    for (let i = 0; i < (G.quality > 0 ? 20 : 8); i++) G.chars.spawn('civilian', G.world.randomStreet(rng));
+    G.phys.seedTraffic();
   }
 
   function boot() {
     G.initRenderer(); G.initInput();
-    G.phys.init(); G.fx.init(); G.chars.initRender(); G.items.initRender(); G.ui.init();
+    G.world.initMats(); G.phys.init(); G.fx.init(); G.chars.initRender(); G.items.initRender(); G.ui.init();
     if (Gm._seen) for (const i of Gm._seen) G.chaos.seen.add(i);
     buildWorld((Math.random() * 1e9) | 0);
     addEventListener('keydown', onKey);
@@ -52,14 +53,14 @@
   };
   function begin() {
     const pos = G.world.randomStreet();
-    const p = G.player = G.chars.create({ id: G.net.mode === 'solo' ? 'local' : G.net.myId, kind: 'player', team: 'player', name: Gm.name, pos, hp: 100, speed: 5.4, colors: { skin: Gm.colors[0], shirt: Gm.colors[1], pants: Gm.colors[2], hair: Gm.colors[3], eye: 0x101010 } });
+    const p = G.player = G.chars.create({ id: G.net.mode === 'solo' ? 'local' : G.net.myId, kind: 'player', team: 'player', name: Gm.name, pos, hp: 100, speed: 12, colors: { skin: Gm.colors[0], shirt: Gm.colors[1], pants: Gm.colors[2], hair: Gm.colors[3], eye: 0x101010 } });
     for (const id of [G.items.byName('Pistol'), G.items.byName('Baseball Bat'), G.items.byName('Medkit')]) { G.items.give(p, id); Gm.discover(id); }
     p.sel = 0; p.spawnProt = 3;
     Gm.camYaw = Math.random() * 6.28; p.yaw = Gm.camYaw;
     Gm.state = 'play'; G.state = 'play';
     G.chaos.timer = 20;
     G.ui.hideMenu();
-    G.ui.chat('Tip', G.isMobile ? 'Left thumb moves, right thumb looks. Chaos hits every 30 seconds.' : 'Click to aim with the mouse. Chaos hits every 30 seconds. Press I for the item index.', '#ffd166');
+    G.ui.chat('Tip', G.isMobile ? 'Left thumb moves, right thumb looks. Chaos hits every 30 seconds and stacks up.' : 'Click to aim with the mouse. Chaos hits every 30 seconds and stacks up. Press I for the item index.', '#ffd166');
   }
   Gm.onDeath = function (src) {
     Gm.deadT = 0;
@@ -117,8 +118,7 @@
     const len = Math.hypot(fx, fz); if (len > 1) { fx /= len; fz /= len; }
     const cy = Math.cos(Gm.camYaw), sy = Math.sin(Gm.camYaw);
     p.wish.set(sy * fz + cy * fx, 0, cy * fz - sy * fx);
-    const sprint = (!busy && (K.ShiftLeft || K.ShiftRight)) || (G.isMobile && Math.hypot(I.joy.x, I.joy.y) > 0.92);
-    p.wantSpeed = Math.min(1, len) * (sprint ? 1.65 : 1);
+    p.wantSpeed = Math.min(1, len); // always at full speed, there is no sprint
     p.jumpHeld = (!busy && !!K.Space) || I.tJump;
     p.wantJump = (!busy && I.just('Space')) || I.tJumpJust;
     if (p.heldBy && p.wantJump) { p.struggle = (p.struggle || 0) + 1; if (p.struggle >= 7) { p.heldBy = null; p.struggle = 0; p.ragMin = 0.3; p.ragT = 0; G.ui.feed('You broke free'); } }
@@ -191,26 +191,27 @@
     if (G.world.raycast(camT, dv, dl + 0.3, _rc) && _rc.col !== 'ground') desired.copy(camT).addScaledVector(dv, Math.max(0.2, _rc.t - 0.3));
     if (desired.y < 0.25 && G.mods.water < 0) desired.y = 0.25;
     cam.position.copy(desired);
+    if (!p.rag && p.onGround && p.anim.spd > 3) cam.position.y += Math.sin(p.anim.phase * 2) * 0.018 * Math.min(1.5, p.anim.spd / 8);
     const tr = G.fx.trauma * G.fx.trauma + m.shake * 0.4;
     if (tr > 0) { cam.position.x += (Math.random() - 0.5) * tr * 0.8; cam.position.y += (Math.random() - 0.5) * tr * 0.8; cam.position.z += (Math.random() - 0.5) * tr * 0.8; }
-    cam.rotation.set(pi + (tr > 0 ? (Math.random() - 0.5) * tr * 0.04 : 0), y + Math.PI, m.camRoll + (m.drunk ? Math.sin(G.time * 1.3) * 0.09 * m.drunk : 0));
-    const fov = zoom ? 28 : I.aim ? 55 : 72 + (p.wantSpeed > 1.2 && p.anim.spd > 6 ? 6 : 0) + (m.drunk ? Math.sin(G.time * 2) * 5 : 0);
+    cam.rotation.set(pi + (tr > 0 ? (Math.random() - 0.5) * tr * 0.04 : 0), y + Math.PI, m.camRoll + (Gm.bank = G.damp(Gm.bank || 0, p.rag ? 0 : G.clamp((p.vel.x * camRight.x + p.vel.z * camRight.z) * -0.0028, -0.045, 0.045), 7, dt)) + (m.drunk ? Math.sin(G.time * 1.3) * 0.09 * m.drunk : 0));
+    const fov = zoom ? 28 : I.aim ? 55 : 70 + G.clamp((Math.hypot(p.vel.x, p.vel.z) - 5) * 1.1, 0, 14) + (m.drunk ? Math.sin(G.time * 2) * 5 : 0);
     if (Math.abs(cam.fov - fov) > 0.05) { cam.fov = G.damp(cam.fov, fov, 10, dt); cam.updateProjectionMatrix(); G.fx.onResize(); }
     G.camTarget = camT;
   }
 
   // ---------- main loop ----------
-  let last = performance.now(), perfAcc = 0, perfN = 0, perfT = 0, lastCss = '';
+  let last = performance.now(), perfAcc = 0, perfN = 0, perfT = 0, lastCss = '', good = 0, shadowSkip = 2, frame = 0;
   function loop(now) {
     requestAnimationFrame(loop);
     let dt = (now - last) / 1000; last = now;
     if (!(dt > 0)) dt = 0.016; dt = Math.min(dt, 0.05);
     // adaptive resolution
     perfAcc += dt; perfN++; perfT += dt;
-    if (perfT > 2.5) {
-      const avg = perfAcc / perfN; perfAcc = 0; perfN = 0; perfT = 0;
-      if (avg > 1 / 42 && G.pr > 0.6) G.setPixelRatio(Math.max(0.6, G.pr * 0.85));
-      else if (avg < 1 / 57 && G.pr < G.basePR) G.setPixelRatio(Math.min(G.basePR, G.pr * 1.08));
+    if (perfT > 2) {
+      const avg = perfAcc / perfN, P = G.post; perfAcc = 0; perfN = 0; perfT = 0;
+      if (avg > 1 / 46) { good = 0; if (G.pr > G.basePR * 0.8) G.setPixelRatio(G.pr * 0.9); else if (P.on && P.level > 1) P.level--; else if (G.pr > 0.55) G.setPixelRatio(Math.max(0.55, G.pr * 0.88)); else if (P.on && P.level > 0) P.level--; else if (G.renderer.shadowMap.enabled && avg > 1 / 30) shadowSkip = 3; }
+      else if (avg < 1 / 56 && ++good >= 4) { good = 0; if (G.pr < G.basePR * 0.8) G.setPixelRatio(Math.min(G.basePR * 0.8, G.pr * 1.08)); else if (P.on && P.level < P.cap) P.level++; else if (G.pr < G.basePR) G.setPixelRatio(Math.min(G.basePR, G.pr * 1.06)); }
     }
     G.resetMods(); G.chaos.applyMods(G.mods);
     const m = G.mods, sdt = dt * m.timeScale;
@@ -232,7 +233,8 @@
     const css = m.css.trim();
     if (css !== lastCss) { lastCss = css; G.renderer.domElement.style.filter = css || 'none'; }
     G.chars.render(); G.phys.render(); G.items.render();
-    G.renderer.render(G.scene, G.camera);
+    const sm = G.renderer.shadowMap; sm.autoUpdate = false; if (frame++ % shadowSkip === 0) sm.needsUpdate = true; // shadows refresh every second frame
+    G.post.render();
     if (Gm.state === 'play') G.ui.update(dt);
     if (saveT > 0) { saveT -= dt; if (saveT <= 0) persist(); }
     G.input.endFrame();

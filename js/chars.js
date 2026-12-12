@@ -5,7 +5,6 @@
   // 0 head 1 chest 2 pelvis 3 lElbow 4 lHand 5 rElbow 6 rHand 7 lKnee 8 lFoot 9 rKnee 10 rFoot 11 lShoulder 12 rShoulder 13 lHip 14 rHip  (local +x = left, +z = forward)
   const REST = [[0, 1.72, 0.02], [0, 1.42, 0], [0, 0.98, 0], [0.25, 1.13, 0], [0.27, 0.86, 0.04], [-0.25, 1.13, 0], [-0.27, 0.86, 0.04], [0.11, 0.53, 0.03], [0.11, 0.08, 0], [-0.11, 0.53, 0.03], [-0.11, 0.08, 0], [0.2, 1.4, 0], [-0.2, 1.4, 0], [0.11, 0.94, 0], [-0.11, 0.94, 0]];
   const NP = 15;
-  const LIMBS = [[1, 0, 0.06, 0], [11, 3, 0.078, 1], [3, 4, 0.062, 0], [12, 5, 0.078, 1], [5, 6, 0.062, 0], [13, 7, 0.1, 2], [7, 8, 0.08, 2], [14, 9, 0.1, 2], [9, 10, 0.08, 2]];
   const PAIRS = [[1, 0], [11, 3], [3, 4], [12, 5], [5, 6], [13, 7], [7, 8], [14, 9], [9, 10], [1, 11], [1, 12], [11, 12], [2, 13], [2, 14], [13, 14], [1, 2], [11, 13], [12, 14], [11, 14], [12, 13], [0, 11], [0, 12], [1, 13], [1, 14]];
   const CONS = PAIRS.map(([a, b]) => [a, b, Math.hypot(REST[a][0] - REST[b][0], REST[a][1] - REST[b][1], REST[a][2] - REST[b][2])]);
   const PR = [0.17, 0.2, 0.2, 0.08, 0.08, 0.08, 0.08, 0.1, 0.09, 0.1, 0.09, 0.1, 0.1, 0.1, 0.1];
@@ -14,38 +13,35 @@
   const WHITE = new Col(0xffffff), ICE = new Col(0x9fdcff), BURN = new Col(0xff5a1a), TOX = new Col(0x7cff3a), GOLD = new Col(0xffd447);
 
   const TYPES = C.TYPES = {
-    zombie: { team: 'enemy', hp: 70, spd: 2.8, dmg: 9, range: 1.35, cd: 1.1, skin: [0x6f8f5a, 0x7d9a62, 0x5e7d52, 0x8a9a6a], eye: 0xff3020, z: 1 },
-    runner: { team: 'enemy', hp: 45, spd: 6.6, dmg: 7, range: 1.35, cd: 0.8, skin: [0x8aa070, 0x9aab7a], eye: 0xffe040, z: 1 },
-    brute: { team: 'enemy', hp: 450, spd: 2.5, dmg: 26, range: 1.4, cd: 1.6, scale: 1.75, skin: [0x5a7048], eye: 0xff6020, z: 1, kb: 12 },
-    ghost: { team: 'enemy', hp: 50, spd: 4.6, dmg: 8, range: 1.35, cd: 1, ghost: 1, skin: [0xcfe3ff], shirt: 0xe6f0ff, pants: 0xcfe3ff, eye: 0x40e0ff, z: 1 },
-    goblin: { team: 'enemy', hp: 28, spd: 7.4, dmg: 6, range: 1.3, cd: 0.7, scale: 0.55, skin: [0x7aa83a], eye: 0xffd000, z: 1 },
-    titan: { team: 'enemy', hp: 2400, spd: 2.7, dmg: 45, range: 1.2, cd: 2.6, scale: 4.2, skin: [0x4d6040], eye: 0xff2000, atk: 'stomp', z: 1, kb: 20 },
-    robot: { team: 'enemy', hp: 110, spd: 3.6, gun: 1, rate: 1.3, dmg: 7, skin: [0x9aa3ab], shirt: 0x4a525a, pants: 0x2e3338, eye: 0xff2a2a, spread: 0.05, held: 3 },
-    clone: { team: 'enemy', hp: 100, spd: 4.2, gun: 1, rate: 1.6, dmg: 6, spread: 0.06, held: 0 },
-    ally: { team: 'ally', hp: 180, spd: 4.8, gun: 1, rate: 2.4, dmg: 18, spread: 0.03, skin: [0xc68e6a, 0x8d5a3b, 0xe8c4a2], shirt: 0x3d5a3a, pants: 0x2f3a2c, eye: 0x111111, held: 3 },
-    civilian: { team: 'neutral', hp: 50, spd: 2.2, skin: [0xc68e6a, 0x8d5a3b, 0xe8c4a2, 0x6b4430, 0xf0d0b0], eye: 0x111111 },
+    zombie: { team: 'enemy', hp: 70, spd: 4.6, dmg: 9, range: 1.35, cd: 1.1, skin: [0x6f8f5a, 0x7d9a62, 0x5e7d52, 0x8a9a6a], eye: 0xff3020, z: 1 },
+    runner: { team: 'enemy', hp: 45, spd: 10.2, dmg: 7, range: 1.35, cd: 0.8, skin: [0x8aa070, 0x9aab7a], eye: 0xffe040, z: 1 },
+    brute: { team: 'enemy', hp: 450, spd: 5, dmg: 26, range: 1.4, cd: 1.6, scale: 1.75, skin: [0x5a7048], eye: 0xff6020, z: 1, kb: 12 },
+    ghost: { team: 'enemy', hp: 50, spd: 7.5, dmg: 8, range: 1.35, cd: 1, ghost: 1, skin: [0xcfe3ff], shirt: 0xe6f0ff, pants: 0xcfe3ff, eye: 0x40e0ff, z: 1 },
+    goblin: { team: 'enemy', hp: 28, spd: 10.8, dmg: 6, range: 1.3, cd: 0.7, scale: 0.55, skin: [0x7aa83a], eye: 0xffd000, z: 1 },
+    titan: { team: 'enemy', hp: 2400, spd: 4.2, dmg: 45, range: 1.2, cd: 2.6, scale: 4.2, skin: [0x4d6040], eye: 0xff2000, atk: 'stomp', z: 1, kb: 20 },
+    robot: { team: 'enemy', hp: 110, spd: 6, gun: 1, rate: 1.3, dmg: 7, skin: [0x9aa3ab], shirt: 0x8b949c, pants: 0x2e3338, eye: 0xff2a2a, spread: 0.05, held: 3 },
+    clone: { team: 'enemy', hp: 100, spd: 8.5, gun: 1, rate: 1.6, dmg: 6, spread: 0.06, held: 0 },
+    ally: { team: 'ally', hp: 180, spd: 9, gun: 1, rate: 2.4, dmg: 18, spread: 0.03, skin: [0xc68e6a, 0x8d5a3b, 0xe8c4a2], shirt: 0x2fae5a, pants: 0x2f3a2c, eye: 0x111111, held: 3 },
+    civilian: { team: 'neutral', hp: 50, spd: 2.6, skin: [0xc68e6a, 0x8d5a3b, 0xe8c4a2, 0x6b4430, 0xf0d0b0], eye: 0x111111 },
     decoy: { team: 'decoy', hp: 250, spd: 0, still: 1, eye: 0x111111 }
   };
   const DULL = [0x5b4a3e, 0x3e4a5b, 0x5b3e44, 0x4a5b3e, 0x6b6b6b, 0x3a3a3a, 0x7a5a3a, 0x2f4f5f];
   const BRIGHT = [0xd63c3c, 0x2f7de1, 0xf2c14e, 0x3cb371, 0xe07b39, 0x8e5bd6, 0xe85d9f, 0x2bb3b3, 0xf4f1de, 0x222222];
 
   C.initRender = function () {
-    if (C.limbM) return;
+    if (C.boxM) return;
     const cap = 150;
-    const mat = new THREE.MeshStandardMaterial({ roughness: 0.68, metalness: 0.02 });
-    C.limbM = G.mkInst(new THREE.CylinderGeometry(1, 0.88, 1, 9, 1), mat, cap * 9, true);
-    C.jointM = G.mkInst(new THREE.SphereGeometry(1, 10, 8), mat, cap * 11, true);
-    const tg = new THREE.CylinderGeometry(0.5, 0.42, 1, 10, 1); tg.scale(1, 1, 0.62);
-    C.torsoM = G.mkInst(tg, mat, cap, true);
-    C.headM = G.mkInst(new THREE.SphereGeometry(1, 16, 12), mat, cap, true);
-    C.eyeM = G.mkInst(new THREE.SphereGeometry(1, 6, 5), new THREE.MeshBasicMaterial({ color: 0xffffff }), cap * 2, false);
-    for (const m of [C.limbM, C.jointM, C.torsoM, C.headM, C.eyeM]) G.scene.add(m);
+    const box = new THREE.BoxGeometry(1, 1, 1);
+    C.boxM = G.mkInst(box, new THREE.MeshStandardMaterial({ roughness: 0.55, metalness: 0 }), cap * 10, true);
+    C.eyeM = G.mkInst(box, new THREE.MeshBasicMaterial({ color: 0xffffff }), cap * 2, false);
+    for (const m of [C.boxM, C.eyeM]) G.scene.add(m);
   };
   C.clear = function () {
     for (const c of C.list) if (c.model) G.scene.remove(c.model);
     C.list.length = 0; C.byId.clear();
   };
 
+  const f2 = (c, k) => c.clone().lerp(WHITE, k);
   C.create = function (o) {
     const T = TYPES[o.type] || {};
     const c = {
@@ -64,15 +60,11 @@
     };
     const pick = a => Array.isArray(a) ? a[Math.floor(Math.random() * a.length)] : a;
     const cols = o.colors || {};
-    c.col = [new Col(cols.skin != null ? cols.skin : pick(T.skin || [0xe0ac8a, 0xc68e6a, 0x8d5a3b, 0xf0d0b0, 0x6b4430])),
-    new Col(cols.shirt != null ? cols.shirt : (T.shirt != null ? T.shirt : pick(T.z ? DULL : BRIGHT))),
-    new Col(cols.pants != null ? cols.pants : (T.pants != null ? T.pants : pick(DULL))),
-    new Col(cols.shoe != null ? cols.shoe : 0x1d1a18),
-    new Col(cols.hair != null ? cols.hair : pick([0x1c120c, 0x3b2414, 0x6a4a2a, 0xc9a15a, 0x111111, 0x7a2a1a])),
-    new Col(cols.eye != null ? cols.eye : (T.eye != null ? T.eye : 0x101010))];
+    // everyone is built from cubes in one colour: lighter head, darker legs
+    const base = new Col(cols.shirt != null ? cols.shirt : T.shirt != null ? T.shirt : pick(T.z ? T.skin : BRIGHT));
+    const tone = f => base.clone().multiplyScalar(f);
+    c.col = [f2(base, 0.22), base, tone(0.5), tone(0.34), tone(0.8), new Col(cols.eye != null ? cols.eye : T.eye != null ? T.eye : 0x101010)];
     c.tc = c.col.map(x => x.clone());
-    if (T.z) c.col[4].copy(c.col[0]).multiplyScalar(0.7);
-    if (o.type === 'robot') c.col[4].set(0x4a525a);
     setPoseNow(c);
     C.list.push(c); C.byId.set(c.id, c);
     return c;
@@ -151,13 +143,13 @@
       leg(0, 0.13, 0.62, 0.25, 0.13, 0.3, 0.12); leg(1, 0.12, 0.55, 0.1, 0.13, 0.22, -0.12);
       arm(0, 0.36, 1.42, 0, 0.46, 1.68, 0.05); arm(1, 0.36, 1.42, 0, 0.46, 1.68, 0.05);
     } else if (walk > 0.02) {
-      const st = 0.24 + run * 0.32, sw = Math.sin(ph), cw = Math.cos(ph);
+      const st = 0.24 + run * 0.32 + G.clamp((s - 7) / 8, 0, 1) * 0.12, sw = Math.sin(ph), cw = Math.cos(ph);
       L[8].z = sw * st; L[8].y = 0.08 + Math.max(0, cw) * 0.2 * walk; L[7].z = sw * st * 0.5 + 0.08 * walk + Math.max(0, cw) * 0.12; L[7].y = 0.53 + Math.max(0, cw) * 0.07;
       L[10].z = -sw * st; L[10].y = 0.08 + Math.max(0, -cw) * 0.2 * walk; L[9].z = -sw * st * 0.5 + 0.08 * walk + Math.max(0, -cw) * 0.12; L[9].y = 0.53 + Math.max(0, -cw) * 0.07;
       const as = 0.2 * walk + 0.22 * run;
       L[4].z = -sw * as + 0.04; L[3].z = -sw * as * 0.5; L[6].z = sw * as + 0.04; L[5].z = sw * as * 0.5;
       if (run > 0.2) { L[4].y += 0.17 * run; L[6].y += 0.17 * run; L[4].z += 0.1 * run; L[6].z += 0.1 * run; }
-      lean(0.13 * run + 0.03 * walk);
+      lean(0.13 * run + 0.03 * walk + G.clamp((s - 7) / 8, 0, 1) * 0.14);
       const bob = Math.abs(Math.cos(ph)) * 0.05 * walk; for (const i of UPPER) L[i].y -= bob; L[2].y -= bob; L[13].y -= bob; L[14].y -= bob;
     }
     if (c.T.z && c.emote < 0) { arm(0, 0.22, 1.38, 0.28, 0.22, 1.36, 0.6); arm(1, 0.22, 1.38, 0.28, 0.22, 1.36, 0.6); L[0].x += 0.05; lean(0.12); }
@@ -305,9 +297,10 @@
     for (const c of C.list) {
       if (c.removed || c.kind === 'remote') continue;
       const d = c.pts[1].distanceTo(b.pos); if (d > b.r + 0.6 * c.scale) continue;
+      if (b.kind === 'car') { _v.subVectors(c.pts[2], b.pos).applyQuaternion(_q.copy(b.q).conjugate()); if (Math.abs(_v.x) > b.half.x + 0.35 * c.scale || Math.abs(_v.z) > b.half.z + 0.45 * c.scale || Math.abs(_v.y) > b.half.y + 0.5 * c.scale) continue; }
       const last = c.hitBy.get(b) || 0; if (G.time - last < 0.6) continue;
       c.hitBy.set(b, G.time); if (c.hitBy.size > 30) c.hitBy.clear();
-      C.damage(c, speed * b.mass * 0.6, b.owner || null);
+      C.damage(c, speed * b.mass * (b.drv ? 0.3 : 0.6), b.owner || null);
       _v.copy(b.vel).multiplyScalar(0.5 * Math.min(2, b.mass)); _v.y += 3;
       C.push(c, _v, true, 2);
       G.sfx('punch', c.pts[1], 0.8);
@@ -436,7 +429,7 @@
     a.retarget -= dt; a.cd -= dt;
     if (c.team === 'neutral') {
       if (a.retarget <= 0) { a.retarget = 0.8; a.threat = C.nearest(c.pos, 16, o => o.team === 'enemy' && !o.dead); }
-      if (a.threat && !a.threat.removed) { _v.subVectors(c.pos, a.threat.pos).setY(0).normalize(); c.wish.copy(_v); c.wantSpeed = 2.6; }
+      if (a.threat && !a.threat.removed) { _v.subVectors(c.pos, a.threat.pos).setY(0).normalize(); c.wish.copy(_v); c.wantSpeed = 3; }
       else { a.wt -= dt; if (a.wt <= 0) { a.wt = 3 + Math.random() * 5; a.wdir = Math.random() * 6.28; } c.wish.set(Math.sin(a.wdir), 0, Math.cos(a.wdir)); c.wantSpeed = 0.7; }
     } else {
       if (a.retarget <= 0) { a.retarget = 0.4 + Math.random() * 0.4; a.target = findTarget(c); }
@@ -471,6 +464,8 @@
   }
 
   // ---------------- movement ----------------
+  const DUST = new Col(0x8f887c);
+  C.stride = v => Math.min(v, 4) * 2.3 + Math.max(0, v - 4) * 0.95; // steps get longer, not just quicker
   function move(c, dt) {
     const m = G.mods, s = c.scale, st = c.st;
     const isP = c.team === 'player';
@@ -478,7 +473,7 @@
     if (st.frozen > 0) spd = 0;
     if (c.act && c.act.k === 'revive') spd = 0;
     const ground = c.onGround, ice = m.friction < 0.6;
-    const acc = ground ? (ice ? 1.5 : 12) : (c.T.ghost ? 6 : 3.5);
+    const acc = ground ? (ice ? 1.2 : isP ? 14 : 10) : (c.T.ghost ? 6 : isP ? 6.5 : 3.5);
     c.vel.x = G.damp(c.vel.x, c.wish.x * spd, acc, dt); c.vel.z = G.damp(c.vel.z, c.wish.z * spd, acc, dt);
     if (c.T.ghost) {
       const ty = c.ai.target ? c.ai.target.pos.y + 1.4 + Math.sin(G.time * 2 + c.seed) * 0.5 : 2;
@@ -491,12 +486,12 @@
     if (m.wind.x || m.wind.z) c.vel.addScaledVector(m.wind, dt * (ground ? 0.3 : 0.9) / Math.max(1, s));
     let inWater = false;
     if (c.pos.y + 1.0 * s < m.water) { inWater = true; c.vel.y += 22 * 1.25 * dt; c.vel.multiplyScalar(1 - 1.8 * dt); }
-    if (c.wantJump && (ground || inWater)) { c.vel.y = 8.2 * m.jump * Math.sqrt(s) * (st.spring > 0 ? 1.9 : 1); if (c === G.player) G.sfx('jump', null, 0.5); }
+    if (c.wantJump && (ground || inWater)) { c.vel.y = (isP ? 9.6 : 8.2) * m.jump * Math.sqrt(s) * (st.spring > 0 ? 1.9 : 1); if (c === G.player) G.sfx('jump', null, 0.5); }
     if (c.vel.y < -45) c.vel.y = -45;
     const py0 = c.pos.y, vy0 = c.vel.y;
-    c.pos.addScaledVector(c.vel, dt);
-    let g = G.world.charCollide(c.pos, c.vel, 0.3 * s, 1.8 * s, py0);
-    if (G.phys.charVs(c, 0.3 * s, 1.8 * s)) g = true;
+    // fast movers are stepped so they cannot pass through walls
+    let g = false; const ns = Math.min(6, Math.ceil(c.vel.length() * dt / (0.28 * Math.max(0.6, s)))) || 1;
+    for (let k = 0, y0 = py0; k < ns; k++) { c.pos.addScaledVector(c.vel, dt / ns); g = G.world.charCollide(c.pos, c.vel, 0.3 * s, 1.8 * s, y0); if (G.phys.charVs(c, 0.3 * s, 1.8 * s)) g = true; y0 = c.pos.y; }
     if (c.pos.y <= 0) {
       const imp = -c.vel.y; c.pos.y = 0;
       if (m.bounce > 0 && imp > 4) { c.vel.y = imp * 0.82 * m.bounce; g = false; } else { c.vel.y = 0; g = true; }
@@ -510,7 +505,8 @@
     if (m.lava > 0 && g && c.pos.y < 0.15 && c.team !== 'enemy') { c.st.burn = Math.max(c.st.burn, 1); C.damage(c, 14 * dt * m.lava, null); }
     const lim = G.world.half + 140; c.pos.x = G.clamp(c.pos.x, -lim, lim); c.pos.z = G.clamp(c.pos.z, -lim, lim);
     const hs = Math.hypot(c.vel.x, c.vel.z);
-    c.anim.spd = hs; c.anim.phase += dt * hs * 2.3 / Math.max(0.5, s);
+    c.anim.spd = hs; c.anim.phase += dt * C.stride(hs / Math.max(0.5, s));
+    if (isP && g && hs > 8 && Math.random() < dt * 9) G.fx.N.spawn(c.pos.x, 0.08 + c.pos.y, c.pos.z, -c.vel.x * 0.1, 0.5, -c.vel.z * 0.1, DUST, 0.35, 0.6, -0.1, 1, 0.9, 0.22, 1);
   }
 
   // ---------------- per-frame ----------------
@@ -581,10 +577,12 @@
   // ---------------- render ----------------
   const tc = [new Col(), new Col(), new Col(), new Col(), new Col(), new Col()];
   const tUp = new V(), tLat = new V(), tFw = new V(), tHy = new V(), tHc = new V(), tA = new V(), tB = new V(), tFf = new V(), tLx = new V(), tFy = new V();
-  const JNT = [[3, 0.075, 1], [5, 0.075, 1], [4, 0.075, 0], [6, 0.075, 0], [7, 0.098, 2], [9, 0.098, 2]];
+  // [from, to, thickness, colour, sideways offset, extra length]
+  const CUBES = [[11, 3, 0.19, 1, 0.1, 0.05], [3, 4, 0.175, 0, 0.1, 0.08], [12, 5, 0.19, 1, -0.1, 0.05], [5, 6, 0.175, 0, -0.1, 0.08], [13, 7, 0.22, 2, 0.005, 0.06], [7, 8, 0.205, 3, 0.005, 0.08], [14, 9, 0.22, 2, -0.005, 0.06], [9, 10, 0.205, 3, -0.005, 0.08]];
+  function basis(x, y, z, sx, sy, sz, px, py, pz) { const e = _m.elements; e[0] = x.x * sx; e[1] = x.y * sx; e[2] = x.z * sx; e[3] = 0; e[4] = y.x * sy; e[5] = y.y * sy; e[6] = y.z * sy; e[7] = 0; e[8] = z.x * sz; e[9] = z.y * sz; e[10] = z.z * sz; e[11] = 0; e[12] = px; e[13] = py; e[14] = pz; e[15] = 1; return e; }
   function setI(mesh, i, e, color) { mesh.instanceMatrix.array.set(e, i * 16); color.toArray(mesh.instanceColor.array, i * 3); }
   C.render = function () {
-    let li = 0, ji = 0, ti = 0, hi = 0, ei = 0;
+    let bi = 0, ti = 0, ei = 0;
     const cam = G.camera.position, bh = G.mods.bigHeads;
     for (const c of C.list) {
       if (c.removed) continue;
@@ -603,43 +601,27 @@
         if (c.dead && c !== G.player) tc[k].multiplyScalar(0.6);
         if (c.st.invis > 0) tc[k].multiplyScalar(0.35);
       }
-      for (const [a, b, r, ci] of LIMBS) {
-        tA.subVectors(P[b], P[a]); const len = tA.length(); if (len < 1e-4) continue;
-        _q.setFromUnitVectors(G.UP, tA.divideScalar(len));
-        _m.compose(tB.addVectors(P[a], P[b]).multiplyScalar(0.5), _q, _s.set(r * s, len, r * s));
-        setI(C.limbM, li++, _m.elements, tc[ci]);
-      }
-      _q.identity();
-      for (const [i, r, ci] of JNT) { _m.compose(P[i], _q, _s.setScalar(r * s)); setI(C.jointM, ji++, _m.elements, tc[ci]); }
-      // torso basis
+      ti++;
       tUp.subVectors(P[1], P[2]); const th = tUp.length() || 1; tUp.divideScalar(th);
       tLat.subVectors(P[11], P[12]); tLat.addScaledVector(tUp, -tLat.dot(tUp)); if (tLat.lengthSq() < 1e-8) tLat.set(1, 0, 0); tLat.normalize();
       tFw.crossVectors(tLat, tUp);
-      // feet
-      tFf.set(tFw.x, 0, tFw.z); if (tFf.lengthSq() < 1e-4) tFf.set(Math.sin(c.yaw), 0, Math.cos(c.yaw)); tFf.normalize();
-      tLx.set(tFf.z, 0, -tFf.x);
-      for (const i of [8, 10]) {
-        tA.copy(tLx).multiplyScalar(0.1 * s); tFy.set(0, 0.07 * s, 0); tB.copy(tFf).multiplyScalar(0.17 * s);
-        _m.makeBasis(tA, tFy, tB); _m.setPosition(P[i].x + tFf.x * 0.04 * s, Math.max(P[i].y, 0.05 * s), P[i].z + tFf.z * 0.04 * s);
-        setI(C.jointM, ji++, _m.elements, tc[3]);
+      setI(C.boxM, bi++, basis(tLat, tUp, tFw, 0.42 * s, th + 0.2 * s, 0.25 * s, (P[1].x + P[2].x) / 2 + tUp.x * 0.03 * s, (P[1].y + P[2].y) / 2 + tUp.y * 0.03 * s, (P[1].z + P[2].z) / 2 + tUp.z * 0.03 * s), tc[1]);
+      for (const [a, b, w, ci, off, ex] of CUBES) {
+        tA.subVectors(P[b], P[a]); const len = tA.length(); if (len < 1e-4) continue; tA.divideScalar(len);
+        const q = Math.abs(tA.dot(tLat)) < 0.85 ? tLat : tFw; // pick a stable sideways axis
+        tB.copy(q).addScaledVector(tA, -q.dot(tA)).normalize(); tFf.crossVectors(tB, tA);
+        setI(C.boxM, bi++, basis(tB, tA, tFf, w * s, len + ex * s, w * s, (P[a].x + P[b].x) / 2 + tLat.x * off * s, (P[a].y + P[b].y) / 2 + tLat.y * off * s, (P[a].z + P[b].z) / 2 + tLat.z * off * s), tc[ci]);
       }
-      const tw = 0.46 * s, tH = th + 0.22 * s, e = _m.elements;
-      e[0] = tLat.x * tw; e[1] = tLat.y * tw; e[2] = tLat.z * tw; e[3] = 0;
-      e[4] = tUp.x * tH; e[5] = tUp.y * tH; e[6] = tUp.z * tH; e[7] = 0;
-      e[8] = tFw.x * tw; e[9] = tFw.y * tw; e[10] = tFw.z * tw; e[11] = 0;
-      e[12] = (P[1].x + P[2].x) / 2 + tUp.x * 0.04 * s; e[13] = (P[1].y + P[2].y) / 2 + tUp.y * 0.04 * s; e[14] = (P[1].z + P[2].z) / 2 + tUp.z * 0.04 * s; e[15] = 1;
-      setI(C.torsoM, ti++, e, tc[1]);
-      // head
-      const hs = 0.15 * s * bh;
+      // cube head with two square eyes
+      const hs = 0.33 * s * bh;
       tHy.subVectors(P[0], P[1]); if (tHy.lengthSq() < 1e-8) tHy.set(0, 1, 0); tHy.normalize();
-      tHc.copy(P[0]).addScaledVector(tHy, hs - 0.15 * s);
-      _m.compose(tHc, _q.identity(), _s.set(hs, hs * 1.08, hs)); setI(C.headM, hi++, _m.elements, tc[0]);
-      _m.compose(tA.copy(tHc).addScaledVector(tHy, hs * 0.45).addScaledVector(tFw, -hs * 0.12), _q.setFromUnitVectors(G.UP, tHy), _s.set(hs * 1.04, hs * 0.62, hs * 1.06));
-      setI(C.jointM, ji++, _m.elements, tc[4]);
-      _q.identity();
+      tLx.copy(tLat).addScaledVector(tHy, -tLat.dot(tHy)).normalize(); tFy.crossVectors(tLx, tHy);
+      tHc.copy(P[0]).addScaledVector(tHy, (hs - 0.33 * s) / 2 + 0.02 * s);
+      setI(C.boxM, bi++, basis(tLx, tHy, tFy, hs, hs, hs, tHc.x, tHc.y, tHc.z), tc[0]);
+      const eh = c.dead ? 0.03 : (G.time + c.seed) % 3.7 < 0.12 ? 0.04 : 0.2; // blink
       for (const sd of [1, -1]) {
-        tA.copy(tHc).addScaledVector(tFw, hs * 0.86).addScaledVector(tLat, sd * hs * 0.36).addScaledVector(tHy, hs * 0.15);
-        _m.compose(tA, _q, _s.setScalar(hs * (c.dead ? 0.05 : 0.15))); setI(C.eyeM, ei++, _m.elements, tc[5]);
+        tA.copy(tHc).addScaledVector(tFy, hs * 0.5).addScaledVector(tLx, sd * hs * 0.22).addScaledVector(tHy, hs * 0.08);
+        setI(C.eyeM, ei++, basis(tLx, tHy, tFy, hs * 0.15, hs * eh, hs * 0.03, tA.x, tA.y, tA.z), tc[5]);
       }
       if (c.st.shield > 0) G.fx.bubble(P[1], 1.3 * s, 0x66ccff);
       if (c === G.player && G.mods.god) G.fx.bubble(P[1], 1.2 * s, 0xffd447);
@@ -655,8 +637,8 @@
         c.model.scale.setScalar(s);
       } else if (c.model) { G.scene.remove(c.model); c.model = null; }
     }
-    C.limbM.count = li; C.jointM.count = ji; C.torsoM.count = ti; C.headM.count = hi; C.eyeM.count = ei;
-    for (const m of [C.limbM, C.jointM, C.torsoM, C.headM, C.eyeM]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+    C.boxM.count = bi; C.eyeM.count = ei;
+    for (const m of [C.boxM, C.eyeM]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
     G.fx.bubblesEnd();
   };
   C.handPos = (c, out) => out.copy(c.pts[6]);

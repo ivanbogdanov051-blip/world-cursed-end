@@ -19,9 +19,9 @@
       #include <encodings_fragment>
       #include <fog_fragment>
     }`;
-  const FSA = `varying vec3 vC; varying float vA;
+  const FSA = `uniform float uGain; varying vec3 vC; varying float vA;
     void main(){ vec2 p=gl_PointCoord-0.5; float d=length(p); if(d>0.5) discard; float a=vA*pow(smoothstep(0.5,0.0,d),1.6);
-      gl_FragColor=vec4(vC*a,a);
+      gl_FragColor=vec4(vC*a*uGain,a);
       #include <tonemapping_fragment>
       #include <encodings_fragment>
     }`;
@@ -34,7 +34,7 @@
     geo.setAttribute('position', this.aPos = mk(this.pos, 3)); geo.setAttribute('col', this.aCol = mk(this.col, 3));
     geo.setAttribute('size', this.aSize = mk(this.size, 1)); geo.setAttribute('alpha', this.aAlpha = mk(this.alpha, 1));
     this.mat = new THREE.ShaderMaterial({
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uScale: { value: 500 } }]),
+      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uScale: { value: 500 }, uGain: { value: G.post && G.post.on ? 2.2 : 1 } }]),
       vertexShader: VS, fragmentShader: additive ? FSA : FSN, transparent: true, depthWrite: false,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending, fog: !additive
     });

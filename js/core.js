@@ -2,6 +2,7 @@
 window.G = window.G || {};
 (function (G) {
   const V = THREE.Vector3;
+  THREE.ColorManagement.legacyMode = false; // colours are sRGB in, linear light inside
   const touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
   G.isMobile = touch && (matchMedia('(pointer:coarse)').matches || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
   G.quality = G.isMobile ? 0 : 1;
@@ -24,7 +25,7 @@ window.G = window.G || {};
   G.resetMods = function () {
     const m = G.mods;
     m.gravity = 1; m.speed = 1; m.jump = 1; m.friction = 1; m.bounce = 0; m.timeScale = 1;
-    m.water = -5; m.lava = 0; m.night = 0; m.fogCol = null; m.fogNear = 70; m.fogFar = 460;
+    m.water = -5; m.lava = 0; m.night = 0; m.fogCol = null; m.fogNear = 40; m.fogFar = 460;
     m.skyTop = null; m.skyHor = null; m.sunCol = null; m.wind = m.wind || new V(); m.wind.set(0, 0, 0);
     m.shake = 0; m.god = false; m.fly = 0; m.fireRate = 1; m.playerScale = 1; m.bigHeads = 1;
     m.css = ''; m.camRoll = 0; m.drunk = 0; m.acid = 0; m.poison = 0; m.cold = 0; m.heal = 0;
@@ -38,13 +39,13 @@ window.G = window.G || {};
   G.initRenderer = function () {
     const canvas = document.getElementById('c');
     const hi = G.quality > 0;
-    const r = new THREE.WebGLRenderer({ canvas, antialias: hi, powerPreference: 'high-performance', stencil: false });
-    G.basePR = Math.min(devicePixelRatio || 1, hi ? 1.75 : 1.15);
+    const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
+    G.basePR = Math.min(devicePixelRatio || 1, hi ? 1.5 : 1.15);
     G.pr = G.basePR;
     r.setPixelRatio(G.pr);
     r.setSize(innerWidth, innerHeight);
     r.outputEncoding = THREE.sRGBEncoding;
-    r.toneMapping = THREE.ACESFilmicToneMapping;
+    r.toneMapping = hi && r.capabilities.isWebGL2 ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping; // high quality tone maps in post.js
     r.toneMappingExposure = 1.05;
     r.shadowMap.enabled = hi;
     r.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -53,24 +54,35 @@ window.G = window.G || {};
     G.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 1200);
     G.camera.rotation.order = 'YXZ';
     s.fog = new THREE.Fog(0xbfd0de, 70, 460);
-    G.hemi = new THREE.HemisphereLight(0xd4e6ff, 0x4d4339, 0.8); s.add(G.hemi);
-    const sun = G.sun = new THREE.DirectionalLight(0xfff0d8, 2.5);
-    sun.position.set(60, 120, 40);
+    G.hemi = new THREE.HemisphereLight(0xcfe2ff, 0x8a7a66, 0.6); s.add(G.hemi);
+    const sun = G.sun = new THREE.DirectionalLight(0xfff0d8, 3);
     if (hi) {
       sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-      const c = sun.shadow.camera; c.left = -75; c.right = 75; c.top = 75; c.bottom = -75; c.near = 1; c.far = 420;
-      sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.04;
+      const c = sun.shadow.camera; c.left = -62; c.right = 62; c.top = 62; c.bottom = -62; c.near = 1; c.far = 420;
+      sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
     }
     s.add(sun); s.add(sun.target);
     G.sunDir = new V(0.45, 0.8, 0.3).normalize();
     const skyMat = new THREE.ShaderMaterial({
-      uniforms: { top: { value: new THREE.Color(0x2f6db5) }, hor: { value: new THREE.Color(0xbfd0de) }, sunDir: { value: G.sunDir }, sunCol: { value: new THREE.Color(0xfff2cc) }, stars: { value: 0 } },
-      vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-      fragmentShader: `uniform vec3 top,hor,sunCol,sunDir; uniform float stars; varying vec3 vD;
-        float h(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
-        void main(){ vec3 d=normalize(vD); float y=max(d.y,0.0); vec3 c=mix(hor,top,pow(y,0.55)); if(d.y<0.0) c=hor*0.9;
-          float s=max(dot(d,sunDir),0.0); c+=sunCol*(pow(s,900.0)*6.0+pow(s,14.0)*0.3);
-          vec3 q=floor(d*260.0); c+=vec3(step(0.9975,h(q))*stars*smoothstep(0.02,0.25,d.y));
+      uniforms: { top: { value: new THREE.Color(0x2f6db5) }, hor: { value: new THREE.Color(0xbfd0de) }, sunDir: { value: G.sunDir }, sunCol: { value: new THREE.Color(0xfff2cc) }, night: { value: 0 }, cover: { value: 0.45 }, tm: { value: 0 }, disc: { value: 1 } },
+      vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); gl_Position.z = gl_Position.w*0.999999; }',
+      fragmentShader: `uniform vec3 top,hor,sunCol,sunDir; uniform float night,cover,tm,disc; varying vec3 vD;
+        float h3(vec3 p){return fract(sin(dot(p,vec3(12.9898,78.233,37.719)))*43758.5453);}
+        float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+        float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
+        float fbm(vec2 p){float a=0.5,s=0.0;for(int i=0;i<${hi ? 5 : 3};i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.3;a*=0.5;}return s;}
+        void main(){ vec3 d=normalize(vD); float y=max(d.y,0.0); vec3 c=mix(hor,top,pow(y,0.5));
+          float s=max(dot(d,sunDir),0.0);
+          vec3 q=floor(d*260.0); c+=vec3(step(0.9972,h3(q))*h3(q+3.0)*night*smoothstep(0.02,0.25,d.y))*0.8;
+          c+=sunCol*(pow(s,8.0)*0.10+pow(s,90.0)*0.35)*(1.0-night*0.85)*disc;
+          float dsc=mix(smoothstep(0.9992,0.9996,s)*22.0, smoothstep(0.9988,0.9991,s)*2.4*(0.75+0.25*vn(d.xy*90.0)), step(0.5,night));
+          float cl=0.0; 
+          if(d.y>0.015){ vec2 p=d.xz/(d.y+0.14)*1.25+vec2(tm*0.006,tm*0.003); float n=fbm(p), th=mix(0.72,0.24,cover);
+            cl=smoothstep(th,th+0.26,n)*smoothstep(0.015,0.16,d.y);
+            float l=clamp((n-fbm(p+normalize(sunDir.xz+0.001)*0.16))*2.6+0.55,0.0,1.0);
+            vec3 lit=mix(hor*0.55+top*0.12, sunCol*mix(1.15,0.10,night)+hor*0.25, l); lit=mix(lit,hor*0.6,smoothstep(0.6,1.0,cover)*0.75);
+            c=mix(c,lit,cl*0.92); }
+          c+=sunCol*dsc*(1.0-cl)*disc*step(0.0,d.y); if(d.y<0.0) c=hor*mix(0.9,0.45,smoothstep(0.0,-0.3,d.y));
           gl_FragColor=vec4(c,1.0);
           #include <tonemapping_fragment>
           #include <encodings_fragment>
@@ -78,16 +90,26 @@ window.G = window.G || {};
       side: THREE.BackSide, depthWrite: false, fog: false
     });
     G.sky = new THREE.Mesh(new THREE.SphereGeometry(1000, 24, 14), skyMat);
-    G.sky.renderOrder = -10; G.sky.frustumCulled = false; s.add(G.sky);
-    // reflection map from the sky, used by cars and metal props
-    try {
-      const pm = new THREE.PMREMGenerator(r), es = new THREE.Scene();
-      es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 14), skyMat));
-      const gnd = new THREE.Mesh(new THREE.PlaneGeometry(200, 200), new THREE.MeshBasicMaterial({ color: 0x3a3a3c })); gnd.rotation.x = -Math.PI / 2; gnd.position.y = -2; es.add(gnd);
-      G.envMap = pm.fromScene(es, 0.02).texture; pm.dispose();
-    } catch (e) { G.envMap = null; }
-    G.env = { top: new THREE.Color(0x2f6db5), hor: new THREE.Color(0xbfd0de), sunCol: new THREE.Color(0xfff0d8), night: 0, fogNear: 70, fogFar: 460 };
-    G.envBase = { top: new THREE.Color(0x2f6db5), hor: new THREE.Color(0xbfd0de), topN: new THREE.Color(0x03060f), horN: new THREE.Color(0x141b2a), sun: new THREE.Color(0xfff0d8), sunN: new THREE.Color(0x6a7fb0) };
+    G.sky.renderOrder = 1; G.sky.frustumCulled = false; s.add(G.sky); // drawn after the city so hidden sky costs nothing
+    // reflection and ambient light captured from the live sky, refreshed when the sky changes
+    const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 14), skyMat));
+    let pm = null, envRT = null; const lastE = new THREE.Color(-9, 0, 0); let envT = 0;
+    G.refreshEnv = function (dt, force) {
+      envT -= dt; if (!force && envT > 0) return;
+      const e = G.env; const d = Math.abs(e.hor.r - lastE.r) + Math.abs(e.hor.g - lastE.g) + Math.abs(e.hor.b - lastE.b);
+      if (!force && d < 0.05) return;
+      envT = hi ? 1.5 : 5; lastE.copy(e.hor);
+      try {
+        if (!pm) pm = new THREE.PMREMGenerator(r);
+        const dv = skyMat.uniforms.disc.value; skyMat.uniforms.disc.value = 0.25;
+        const rt = pm.fromScene(es, 0, 0.1, 100); skyMat.uniforms.disc.value = dv;
+        if (envRT) envRT.dispose(); envRT = rt; G.scene.environment = rt.texture;
+      } catch (er) { pm = null; envT = 1e9; }
+    };
+    G.envBase = { top: new THREE.Color(0x2a64b4), hor: new THREE.Color(0xb4cbe0), topN: new THREE.Color(0x070d1e), horN: new THREE.Color(0x1d2940), topS: new THREE.Color(0x3a4f86), horS: new THREE.Color(0xf09a5c), sun: new THREE.Color(0xfff0dc), sunS: new THREE.Color(0xff9348), sunN: new THREE.Color(0x8fa6dc) };
+    G.env = { top: G.envBase.top.clone(), hor: G.envBase.hor.clone(), sunCol: G.envBase.sun.clone(), night: 0, fogNear: 40, fogFar: 460, wet: 0, snow: 0, cover: 0.45 };
+    G.exposure = 1; G.tod = 0.1; // time of day: 0 sunrise, 0.36 noon, 0.72 sunset, rest is night
+    if (G.post) G.post.init();
     addEventListener('resize', G.onResize);
   };
   G.onResize = function () {
@@ -97,35 +119,51 @@ window.G = window.G || {};
   };
   G.setPixelRatio = function (pr) { G.pr = pr; G.renderer.setPixelRatio(pr); G.onResize(); };
 
-  const tcA = new THREE.Color(), tcB = new THREE.Color();
+  const tcA = new THREE.Color(), tcB = new THREE.Color(), sLook = new V(), sR = new V(), sU = new V();
+  G.DAY = 480; // seconds for a full day
   G.updateEnv = function (dt) {
     const m = G.mods, e = G.env, b = G.envBase;
-    e.night = G.damp(e.night, m.night, 1.2, dt);
-    tcA.copy(b.top).lerp(b.topN, e.night); if (m.skyTop) tcA.copy(m.skyTop);
-    tcB.copy(b.hor).lerp(b.horN, e.night); if (m.skyHor) tcB.copy(m.skyHor);
-    const k = 1 - Math.exp(-1.5 * dt);
+    G.tod = (G.tod + dt / G.DAY) % 1;
+    const DL = 0.72, isDay = G.tod < DL, ang = isDay ? G.tod / DL * Math.PI : Math.PI * (G.tod - DL) / (1 - DL);
+    const el = Math.sin(ang); // height of the sun by day or the moon by night
+    const natN = isDay ? 1 - G.clamp((el + 0.06) / 0.16, 0, 1) : 1, dusk = (isDay ? 1 - G.clamp((el - 0.05) / 0.42, 0, 1) : 0) * (1 - natN * 0.6);
+    G.sunDir.set(Math.cos(ang) * 0.85, Math.max(0.07, el * 0.95), 0.42).normalize();
+    e.night = G.damp(e.night, Math.max(m.night, natN), 1.8, dt);
+    tcA.copy(b.top).lerp(b.topS, dusk).lerp(b.topN, e.night); if (m.skyTop) tcA.lerp(m.skyTop, 0.85);
+    tcB.copy(b.hor).lerp(b.horS, dusk).lerp(b.horN, e.night); if (m.skyHor) tcB.copy(m.skyHor).multiplyScalar(1 - 0.75 * e.night);
+    const k = 1 - Math.exp(-1.8 * dt);
     e.top.lerp(tcA, k); e.hor.lerp(tcB, k);
+    e.cover = G.damp(e.cover, G.clamp(0.42 + m.rain * 0.55 + m.snow * 0.5, 0, 1), 0.6, dt);
+    e.wet = G.damp(e.wet, m.rain > 0.05 ? 1 : 0, m.rain > 0.05 ? 0.35 : 0.06, dt);
+    e.snow = G.damp(e.snow, m.snow > 0.05 ? 1 : 0, 0.15, dt);
     const u = G.sky.material.uniforms;
-    u.top.value.copy(e.top); u.hor.value.copy(e.hor); u.stars.value = e.night;
-    const fc = m.fogCol ? tcA.copy(m.fogCol) : tcA.copy(e.hor);
+    u.top.value.copy(e.top); u.hor.value.copy(e.hor); u.night.value = e.night; u.cover.value = e.cover; u.tm.value += dt; u.sunCol.value.copy(e.sunCol); u.disc.value = 1 - G.clamp((e.cover - 0.6) * 2.4, 0, 1);
+    const fc = m.fogCol ? tcA.copy(m.fogCol).multiplyScalar(1 - 0.75 * e.night) : tcA.copy(e.hor);
     G.scene.fog.color.lerp(fc, k);
-    e.fogNear = G.damp(e.fogNear, m.fogNear, 1.5, dt); e.fogFar = G.damp(e.fogFar, m.fogFar, 1.5, dt);
+    e.fogNear = G.damp(e.fogNear, Math.min(40, m.fogNear), 1.5, dt); e.fogFar = G.damp(e.fogFar, m.fogFar, 1.5, dt);
     G.scene.fog.near = e.fogNear; G.scene.fog.far = e.fogFar;
-    tcB.copy(b.sun).lerp(b.sunN, e.night); if (m.sunCol) tcB.copy(m.sunCol);
+    tcB.copy(b.sun).lerp(b.sunS, dusk).lerp(b.sunN, e.night); if (m.sunCol) tcB.copy(m.sunCol);
     e.sunCol.lerp(tcB, k);
     G.sun.color.copy(e.sunCol);
-    G.sun.intensity = G.lerp(2.5, 0.35, e.night);
-    G.hemi.intensity = G.lerp(0.8, 0.28, e.night);
-    G.renderer.toneMappingExposure = G.lerp(1.05, 1.35, e.night);
-    if (G.world && G.world.facadeMat && G.world.facadeMat.userData.u) G.world.facadeMat.userData.u.uNight.value = Math.max(e.night, 0.15);
-    if (G.world && G.world.lampMat) G.world.lampMat.emissiveIntensity = 0.3 + e.night * 3;
-    if (G.phys && G.phys.envMats) for (const mt of G.phys.envMats) mt.envMapIntensity = G.lerp(1, 0.12, e.night);
-    // shadow follows camera target
-    const t = G.camTarget || G.camera.position;
-    G.sun.position.set(t.x + G.sunDir.x * 160, t.y + G.sunDir.y * 160, t.z + G.sunDir.z * 160);
-    G.sun.target.position.copy(t);
+    const edge = G.clamp(el * 5, 0, 1), dull = 1 - 0.8 * G.clamp((e.cover - 0.45) * 1.9, 0, 1);
+    G.sun.intensity = (isDay || m.night > 0.5 ? 1 : edge) * G.lerp(3.3 * Math.max(0.25, edge), 0.55, e.night) * dull;
+    G.hemi.intensity = G.lerp(0.7, 0.35, e.night);
+    G.exposure = G.lerp(0.86, 1.6, e.night) * (G.post && G.post.on ? 1 : 0.85);
+    G.renderer.toneMappingExposure = G.exposure;
+    const wu = G.world && G.world.u;
+    if (wu) { wu.uNight.value = G.clamp((e.night - 0.1) * 1.25, 0, 1); wu.uWet.value = e.wet; wu.uSnow.value = e.snow; wu.uTime.value = G.time; wu.uWind.value = 0.25 + Math.min(1.6, m.wind.length() * 0.06) + m.rain * 0.25; }
+    if (G.world && G.world.lampMat) G.world.lampMat.emissiveIntensity = 0.15 + e.night * 7;
+    if (G.world && G.world.signMat) G.world.signMat.color.setScalar(0.55 + e.night * 3.2);
+    // shadow box follows the camera target, snapped to whole texels so shadows do not crawl
+    const t = G.camTarget || G.camera.position; sLook.copy(t);
+    if (Gstate() === 'play') { sLook.x += Math.sin(G.game.camYaw) * 26; sLook.z += Math.cos(G.game.camYaw) * 26; }
+    sR.crossVectors(G.UP, G.sunDir).normalize(); sU.crossVectors(G.sunDir, sR);
+    const tx = 124 / 2048, px = sLook.dot(sR), py = sLook.dot(sU); sLook.addScaledVector(sR, Math.round(px / tx) * tx - px).addScaledVector(sU, Math.round(py / tx) * tx - py);
+    G.sun.position.copy(sLook).addScaledVector(G.sunDir, 200); G.sun.target.position.copy(sLook);
     G.sky.position.copy(G.camera.position);
+    G.refreshEnv(dt);
   };
+  const Gstate = () => G.state;
 
   // ---------- procedural audio ----------
   const A = G.audio = { ctx: null };
@@ -177,6 +215,8 @@ window.G = window.G || {};
     lastT[name] = t;
     const d = out(pos, vol); if (!d) return;
     switch (name) {
+      case 'horn': tone(d, t, 0.45, 'square', 392 * pitch, 390 * pitch, 0.13); tone(d, t, 0.45, 'square', 494 * pitch, 492 * pitch, 0.13); break;
+      case 'glass': noise(d, t, 0.5, 'highpass', 4200, 2600, 1, 0.9); tone(d, t, 0.2, 'triangle', 2600, 1700, 0.15); break;
       case 'shot': noise(d, t, 0.16, 'bandpass', 2400 * pitch, 380, 0.7, 1.3); tone(d, t, 0.11, 'triangle', 190 * pitch, 40, 0.9); break;
       case 'heavy': noise(d, t, 0.4, 'lowpass', 3200 * pitch, 160, 0.7, 1.6); tone(d, t, 0.28, 'sine', 110, 28, 1.1); break;
       case 'laser': tone(d, t, 0.22, 'sawtooth', 1900 * pitch, 160, 0.3); tone(d, t, 0.18, 'square', 950 * pitch, 110, 0.12); break;

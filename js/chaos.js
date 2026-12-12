@@ -8,7 +8,7 @@
   const around = (e, a, b) => { const p = ppos(), an = e.r() * 6.283, d = a + e.r() * (b - a); return new V(p.x + Math.sin(an) * d, 0, p.z + Math.cos(an) * d); };
   const rate = (st, key, dt, per, fn) => { st[key] = (st[key] || 0) + dt * per; let n = 0; while (st[key] >= 1 && n < 20) { st[key]--; n++; fn(); } };
   const MAXE = () => G.quality > 0 ? 46 : 24;
-  const spawn = (type, n, e, a, b) => { for (let i = 0; i < n; i++) { if (G.chars.count('enemy') >= MAXE() && type !== 'ally') return; G.chars.spawn(type, around(e, a, b)); } };
+  const spawn = (type, n, e, a, b) => { for (let i = 0; i < n; i++) { if (type === 'ally' ? G.chars.count('ally') >= 10 : G.chars.count('enemy') >= MAXE()) return; G.chars.spawn(type, around(e, a, b)); } };
   const enemies = () => G.chars.list.filter(c => c.team === 'enemy' && !c.dead && !c.removed);
   const hue = (t, s, l) => new Col().setHSL(((t % 1) + 1) % 1, s, l);
   const fade = (e, inT, outT) => Math.min(1, e.t / (inT || 2), (e.dur - e.t) / (outT || 2));
@@ -44,12 +44,12 @@
     { k: 'titan', n: 'Titan', a: 'Titanic', d: 'A giant zombie stomps through buildings.', tone: -1, s: (e, k) => { G.chars.spawn('titan', around(e, 40, 55)); G.sfx('growl', ppos(), 2, 0.4); } },
     { k: 'orbital', n: 'Orbital Laser', a: 'Orbital', d: 'A laser from space is tracking you.', tone: -1, s: (e, k, s) => { s.p = around(e, 30, 40); const m = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 400, 16, 1, true), new THREE.MeshBasicMaterial({ color: 0xff3040, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false })); const m2 = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 400, 8), new THREE.MeshBasicMaterial({ color: 0xffffff })); m.add(m2); s.mesh = m; G.scene.add(m); }, u: (e, dt, k, s) => { const t = ppos(); _v.subVectors(t, s.p).setY(0); const d = _v.length(); if (d > 0.5) s.p.addScaledVector(_v.normalize(), Math.min(d, 6.5 * k * dt)); s.mesh.position.set(s.p.x, 200, s.p.z); s.mesh.scale.x = s.mesh.scale.z = 1 + Math.sin(G.time * 30) * 0.1; G.fx.fire(s.p.clone().setY(0.2), 3, 1.4); G.fx.spark(s.p.clone().setY(0.3), 3, 0xff8080, 12); G.world.damageArea(s.p.clone().setY(2), 4, 500 * dt, s.p); rate(s, 'h', dt, 4, () => { G.chars.areaHit(s.p.clone().setY(1), 3.5, 14, null, 6, false); for (const c of G.chars.near(s.p, 3.5)) c.st.burn = 2; G.phys.impulse(s.p, 4, 6, 8); }); rate(s, 'sc', dt, 4, () => G.fx.scorch(s.p, 2)); G.fx.flash(s.p.clone().setY(2), 0xff3040, 6, 25, 0.05); G.fx.shake(0.02); }, e: (e, s) => { if (s.mesh) G.scene.remove(s.mesh); } },
     { k: 'volcano', n: 'Volcano', a: 'Volcanic', d: 'A volcano burst out of the ground and is raining lava.', tone: -1, m: (m) => { m.skyHor = new Col(0xb06a40); m.fogCol = new Col(0x6a4030); m.night = 0.35; }, s: (e, k, s) => { s.p = around(e, 50, 70); const g = new THREE.Mesh(new THREE.ConeGeometry(16, 22, 24, 1, true), new THREE.MeshStandardMaterial({ color: 0x2a201c, roughness: 1, flatShading: true, emissive: 0x401000 })); g.position.set(s.p.x, -22, s.p.z); s.mesh = g; G.scene.add(g); G.sfx('bigboom', s.p, 2); G.fx.shake(0.4); for (const b of G.world.buildings) if (b.alive && Math.hypot(b.x - s.p.x, b.z - s.p.z) < 18) G.world.destroyBuilding(b, s.p); }, u: (e, dt, k, s) => { s.mesh.position.y = Math.min(11, s.mesh.position.y + dt * 12); const top = s.p.clone().setY(s.mesh.position.y + 10); rate(s, 'b', dt, 6 * k, () => { const a = e.r() * 6.28, sp = 6 + e.r() * 14; G.items.proj('lavabomb', top, new V(Math.sin(a) * sp, 26 + e.r() * 14, Math.cos(a) * sp), null, null); }); rate(s, 's', dt, 10, () => G.fx.smoke(top, 1, 8, 0x2a2420, 6)); G.fx.fire(top, 2, 3); }, e: (e, s) => { if (s.mesh) G.scene.remove(s.mesh); } },
-    { k: 'tsunami', n: 'Tsunami', a: 'Tidal', d: 'A giant wave is sweeping the city.', tone: -1, s: (e, k, s) => { const a = Math.floor(e.r() * 4); s.ax = a % 2; s.sg = a < 2 ? 1 : -1; s.pos = -s.sg * (G.world.half + 60); const L = G.world.half * 2 + 300; const m = new THREE.Mesh(new THREE.BoxGeometry(s.ax ? L : 6, 12, s.ax ? 6 : L), new THREE.MeshStandardMaterial({ color: 0x2a7a9a, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.85 })); s.mesh = m; G.scene.add(m); G.sfx('wave', null, 2); }, m: (m, e) => { const s = e.d.tsunami; if (!s || s.pos == null) return; const pp = ppos(); const pc = s.ax ? pp.z : pp.x; if ((pc - s.pos) * s.sg < 0) m.water = Math.max(m.water, 1.3 * fade(e, 1, 4)); }, u: (e, dt, k, s) => { s.pos += s.sg * 17 * dt; const pp = ppos(); if (s.ax) s.mesh.position.set(pp.x, 5, s.pos); else s.mesh.position.set(s.pos, 5, pp.z); for (const c of G.chars.list) { if (c.removed || c.kind === 'remote') continue; const cc = s.ax ? c.pos.z : c.pos.x; if (Math.abs(cc - s.pos) < 4 && c.pos.y < 11) { const v = s.ax ? new V(0, 6, s.sg * 24) : new V(s.sg * 24, 6, 0); G.chars.push(c, v.multiplyScalar(dt * 5), true, 2); G.chars.damage(c, 18 * dt, null); } } for (const b of G.phys.bodies) { const bc = s.ax ? b.pos.z : b.pos.x; if (Math.abs(bc - s.pos) < 5 && b.pos.y < 11) { if (s.ax) b.vel.z = s.sg * 18; else b.vel.x = s.sg * 18; b.vel.y = Math.max(b.vel.y, 3); b.sleep = 0; } } const fp = s.ax ? new V(pp.x, 10, s.pos) : new V(s.pos, 10, pp.z); if (Math.abs((s.ax ? pp.z : pp.x) - s.pos) < 80) rate(s, 'sp', dt, 30, () => { const off = e.r() * 60 - 30; G.fx.N.spawn(fp.x + (s.ax ? off : 0), 11, fp.z + (s.ax ? 0 : off), 0, 3, 0, new Col(0xdff4ff), 2, 1.2, 4, 0.5, 1, 0.6); }); }, e: (e, s) => { if (s.mesh) G.scene.remove(s.mesh); } },
+    { k: 'tsunami', n: 'Tsunami', a: 'Tidal', d: 'A giant wave is sweeping the city.', tone: -1, s: (e, k, s) => { const a = Math.floor(e.r() * 4); s.ax = a % 2; s.sg = a < 2 ? 1 : -1; s.pos = -s.sg * (G.world.half + 60); const L = G.world.half * 2 + 300; const m = new THREE.Mesh(new THREE.BoxGeometry(s.ax ? L : 6, 12, s.ax ? 6 : L), new THREE.MeshStandardMaterial({ color: 0x2a7a9a, roughness: 0.1, metalness: 0.2, transparent: true, opacity: 0.85 })); s.mesh = m; G.scene.add(m); G.sfx('wave', null, 2); }, m: (m, e) => { const s = e.d.tsunami; if (!s || s.pos == null) return; const pp = ppos(); const pc = s.ax ? pp.z : pp.x; const past = (s.pos - pc) * s.sg; if (past > 0) m.water = Math.max(m.water, 1.3 * Math.min(1, e.t) - past / 130); }, u: (e, dt, k, s) => { s.pos += s.sg * 17 * dt; const pp = ppos(); if (s.ax) s.mesh.position.set(pp.x, 5, s.pos); else s.mesh.position.set(s.pos, 5, pp.z); for (const c of G.chars.list) { if (c.removed || c.kind === 'remote') continue; const cc = s.ax ? c.pos.z : c.pos.x; if (Math.abs(cc - s.pos) < 4 && c.pos.y < 11) { const v = s.ax ? new V(0, 6, s.sg * 24) : new V(s.sg * 24, 6, 0); G.chars.push(c, v.multiplyScalar(dt * 5), true, 2); G.chars.damage(c, 18 * dt, null); } } for (const b of G.phys.bodies) { const bc = s.ax ? b.pos.z : b.pos.x; if (Math.abs(bc - s.pos) < 5 && b.pos.y < 11) { if (s.ax) b.vel.z = s.sg * 18; else b.vel.x = s.sg * 18; b.vel.y = Math.max(b.vel.y, 3); b.sleep = 0; } } const fp = s.ax ? new V(pp.x, 10, s.pos) : new V(s.pos, 10, pp.z); if (Math.abs((s.ax ? pp.z : pp.x) - s.pos) < 80) rate(s, 'sp', dt, 30, () => { const off = e.r() * 60 - 30; G.fx.N.spawn(fp.x + (s.ax ? off : 0), 11, fp.z + (s.ax ? 0 : off), 0, 3, 0, new Col(0xdff4ff), 2, 1.2, 4, 0.5, 1, 0.6); }); }, e: (e, s) => { if (s.mesh) G.scene.remove(s.mesh); } },
     { k: 'shockwaves', n: 'Shockwaves', a: 'Shocking', d: 'Invisible blasts erupt from the ground.', tone: -1, u: (e, dt, k, s) => rate(s, 's', dt, 0.8 * k, () => { const p = around(e, 3, 25).setY(0.2); G.fx.ring(p, 14, 0xffe0c0, 0.6); G.fx.dust(p, 10, 2); G.sfx('boom', p, 1, 1.4); G.chars.areaHit(p, 12, 8, null, 15, true); G.phys.impulse(p, 12, 16, 8); }) },
     { k: 'magstorm', n: 'Magnetic Storm', a: 'Magnetic', d: 'Metal is flying toward people.', tone: -1, m: (m) => { m.skyHor = new Col(0x8a7ac8); m.night = 0.3; }, u: (e, dt, k, s) => { const p = pl(); if (!p) return; for (const b of G.phys.bodies) { if (b.dead || b.kind === 'deb' || b.pos.distanceTo(p.pos) > 45) continue; if (e.r() < dt * 0.4) { _v.subVectors(p.pts[1], b.pos).normalize().multiplyScalar(14 * k); b.vel.add(_v); b.vel.y += 6; b.sleep = 0; b.owner = null; } } rate(s, 'z', dt, 2, () => { const a = around(e, 3, 25).setY(1 + e.r() * 6), b = a.clone().add(new V(e.r() * 10 - 5, e.r() * 4, e.r() * 10 - 5)); G.fx.bolt(a, b, 0xb090ff); G.sfx('zap', a, 0.5); }); } },
     { k: 'hail', n: 'Hailstorm', a: 'Hailing', d: 'Chunks of ice are pelting the city.', tone: -1, m: (m) => { m.fogCol = new Col(0x9aa6b0); m.skyHor = new Col(0xaab4bc); m.night = 0.2; }, u: (e, dt, k, s) => rate(s, 'h', dt, 28 * k, () => G.items.proj('hail', around(e, 0, 30).setY(45), new V(e.r() * 2, -30, e.r() * 2), null, null)) },
     { k: 'bees', n: 'Killer Bees', a: 'Buzzing', d: 'A swarm of bees is chasing you.', tone: -1, s: (e, k, s) => { s.p = around(e, 30, 40).setY(2); }, u: (e, dt, k, s) => { const p = pl(); if (!p) return; _v.subVectors(p.pts[1], s.p); const d = _v.length(); s.p.addScaledVector(_v.normalize(), Math.min(d, 6.2 * dt)); rate(s, 'pp', dt, 60 * (G.quality ? 1 : 0.5), () => G.fx.A.spawn(s.p.x + (e.r() - 0.5) * 3, s.p.y + (e.r() - 0.5) * 2, s.p.z + (e.r() - 0.5) * 3, (e.r() - 0.5) * 6, (e.r() - 0.5) * 6, (e.r() - 0.5) * 6, new Col(0xffc020), 0.12, 0.3, 0, 0, 0, 1)); if (d < 3) { G.chars.damage(p, 7 * k * dt, null); } rate(s, 'b', dt, 3, () => G.sfx('saw', s.p, 0.3, 2.5)); for (const c of G.chars.near(s.p, 3, c => c.team === 'neutral')) G.chars.damage(c, 5 * dt, null); } },
-    { k: 'nuke', n: 'Nuclear Strike', a: 'Nuclear', d: 'A warhead is incoming. Take cover.', tone: -1, s: (e, k, s) => { s.p = around(e, 70, 90); s.done = false; G.fx.ring(s.p.clone().setY(0.2), 45, 0xff3030, 3); }, u: (e, dt, k, s) => { if (!s.done && e.t < 13) rate(s, 'a', dt, 0.5, () => G.sfx('alarm', null, 0.8)); if (!s.done && e.t > 13) { G.items.proj('bomb', s.p.clone().setY(80), new V(0, -60, 0), null, null, { r: 1, dmg: 1 }); } if (!s.done && e.t >= 14.3) { s.done = true; nuke(s.p); } } },
+    { k: 'nuke', n: 'Nuclear Strike', a: 'Nuclear', d: 'A warhead is incoming. Take cover.', tone: -1, s: (e, k, s) => { s.p = around(e, 70, 90); s.done = false; G.fx.ring(s.p.clone().setY(0.2), 45, 0xff3030, 3); }, u: (e, dt, k, s) => { if (!s.done && e.t < 13) rate(s, 'a', dt, 0.5, () => G.sfx('alarm', null, 0.8)); if (!s.done && !s.b && e.t > 13) { s.b = true; G.items.proj('bomb', s.p.clone().setY(80), new V(0, -60, 0), null, null, { r: 1, dmg: 1 }); } if (!s.done && e.t >= 14.3) { s.done = true; nuke(s.p); } } },
     { k: 'gravflip', n: 'Gravity Flips', a: 'Upside-Down', d: 'Gravity keeps reversing.', tone: -1, m: (m, e) => { m.gravity *= (e.t % 6) < 2.2 ? -0.35 : 1; } },
     { k: 'supply', n: 'Supply Drop', a: 'Supplied', d: 'Rare loot is parachuting down near you.', tone: 1, s: (e, k) => { for (let i = 0; i < Math.round(4 * k) + 1; i++) G.world.spawnPickup(G.items.randomItem(e.r, 3), around(e, 3, 25).setY(45 + e.r() * 20), -5); } },
     { k: 'healrain', n: 'Healing Rain', a: 'Healing', d: 'The rain restores your health.', tone: 1, m: (m, e, k) => { m.heal = 8 * k; m.rain = 0.8; m.rainCol = 0x9affb8; m.skyHor = new Col(0xb8e0c8); }, u: (e, dt, k, s) => rate(s, 'h', dt, 8, () => G.fx.sparkle(around(e, 0, 10).setY(1), 1, 0x7bff9a, 2)) },
@@ -161,18 +161,26 @@
   })();
   CH.total = CH.list.length;
 
+  // ---------- stacking ----------
+  // Every event stays active after the next one arrives, so they pile up and combine.
+  const LONG = 150, SHORT = { lava: 60, toxic: 60, acid: 70, gravflip: 45, god: 45, slowmo: 45, blackhole: 45, orbital: 60, invert: 40, drunk: 60, camspin: 60, fog: 75, sandstorm: 75, acidrain: 60, disco: 75, missiles: 75, freeze: 45, floaty: 50, bees: 75, tornado: 80, airstrike: 80, highgrav: 75, flood: 75, tsunami: 60, ragparty: 45, quake: 60, earthquake: 60, deepfried: 60, noir: 75, retro: 75, shockwaves: 80, blizzard: 90, ice: 75, nuke: 30, shuffle: 12, legendary: 12, rebuild: 12, swapinv: 12, popenemies: 30, shields: 20 };
+  CH.maxStack = () => G.quality > 0 ? 6 : 4;
   CH.reset = function () { for (const e of CH.active) end(e); CH.active.length = 0; CH.timer = 20; CH.cur = null; };
   function end(e) { for (const i of e.ev.p) { const p = P[i]; if (p.e) p.e(e, e.d[p.k]); } }
-  CH.trigger = function (idx, seed) {
+  // late: seconds the event has already been running, used when joining a game in progress
+  CH.trigger = function (idx, seed, late) {
     const ev = CH.list[idx]; if (!ev) return;
-    const e = { idx, ev, t: 0, dur: 27, int: ev.p.length > 1 ? 0.75 : 1, r: G.mulberry(seed), d: {} };
+    while (CH.active.length >= CH.maxStack()) end(CH.active.shift());
+    const dur = Math.max(...ev.p.map(i => SHORT[P[i].k] || LONG));
+    const e = { idx, ev, seed, t: late || 0, dur: ev.p.length > 1 ? Math.min(...ev.p.map(i => Math.max(40, SHORT[P[i].k] || LONG))) : dur, int: ev.p.length > 1 ? 0.75 : 1, r: G.mulberry(seed), d: {} };
     for (const i of ev.p) e.d[P[i].k] = {};
     CH.active.push(e); CH.cur = e; CH.count++;
+    for (const i of ev.p) { const p = P[i]; if (p.s && (!late || p.u || p.m)) p.s(e, e.int, e.d[p.k]); if (late && p.k === 'nuke') e.d.nuke.done = true; }
+    if (late) return;
     CH.seen.add(idx); G.game.saveSeen();
-    for (const i of ev.p) { const p = P[i]; if (p.s) p.s(e, e.int, e.d[p.k]); }
     G.ui.banner(ev, idx);
     G.sfx(ev.tone < 0 ? 'alarm' : ev.tone > 0 ? 'good' : 'weird', null, 0.9);
-    G.ui.feed('Chaos #' + (idx + 1) + ': ' + ev.n);
+    G.ui.feed('Chaos #' + (idx + 1) + ': ' + ev.n + (CH.active.length > 1 ? ' (stack of ' + CH.active.length + ')' : ''));
   };
   CH.update = function (dt) {
     const auth = !G.net || G.net.isAuthority();
@@ -189,7 +197,21 @@
       if (e.t >= e.dur) { end(e); CH.active.splice(i, 1); if (CH.cur === e) CH.cur = null; }
     }
   };
+  // Combine the world changes of all stacked events: strongest value wins, colours blend, multipliers multiply.
+  const MAX = { night: 0, rain: 0, snow: 0, lava: 0, acid: 0, poison: 0, cold: 0, water: -5, fly: 0, bounce: 0, drunk: 0, shake: 0, bigHeads: 1 }, MIN = { fogNear: 40, fogFar: 460 }, COL = ['skyTop', 'skyHor', 'fogCol', 'sunCol'], acc = {};
   CH.applyMods = function (m) {
-    for (const e of CH.active) for (const pi of e.ev.p) { const p = P[pi]; if (p.m) p.m(m, e, e.int); }
+    const css = new Set(); let roll = 0, heal = 0;
+    for (const e of CH.active) for (const pi of e.ev.p) {
+      const p = P[pi]; if (!p.m) continue;
+      for (const k in MAX) { acc[k] = m[k]; m[k] = MAX[k]; } for (const k in MIN) { acc[k] = m[k]; m[k] = MIN[k]; } for (const k of COL) { acc[k] = m[k]; m[k] = null; }
+      m.css = ''; m.camRoll = 0; m.heal = 0;
+      p.m(m, e, e.int);
+      for (const k in MAX) m[k] = Math.max(m[k], acc[k]); for (const k in MIN) m[k] = Math.min(m[k], acc[k]);
+      for (const k of COL) if (acc[k]) m[k] = m[k] ? m[k].lerp(acc[k], 0.45) : acc[k];
+      if (m.css) css.add(m.css); roll += m.camRoll; heal += m.heal;
+    }
+    m.css = [...css].join(''); m.camRoll = G.clamp(roll, -0.6, 0.6); m.heal = Math.min(heal, 12);
+    m.gravity = G.clamp(m.gravity, -0.5, 2.6); m.speed = Math.min(m.speed, 2.2); m.jump = Math.min(m.jump, 3); m.timeScale = G.clamp(m.timeScale, 0.4, 1.8); m.fireRate = Math.min(m.fireRate, 5);
+    m.playerScale = G.clamp(m.playerScale, 0.35, 2.8); m.friction = Math.max(m.friction, 0.08); if (m.wind.length() > 34) m.wind.setLength(34);
   };
 })(window.G);

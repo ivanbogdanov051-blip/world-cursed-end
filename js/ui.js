@@ -3,17 +3,20 @@
   const U = G.ui = {};
   const $ = id => document.getElementById(id);
   const esc = G.esc;
-  const SHIRTS = [0xd63c3c, 0x2f7de1, 0xf2c14e, 0x3cb371, 0xe07b39, 0x8e5bd6, 0xe85d9f, 0x2bb3b3, 0xf4f1de, 0x222222];
+  const SHIRTS = [0x1f6fff, 0xe52b2b, 0xffc21a, 0x25b84c, 0xff7a1a, 0x8a3ffc, 0xff4fa3, 0x14c4c4, 0xf2f2f2, 0x26262b];
   const hex = n => '#' + n.toString(16).padStart(6, '0');
 
   U.init = function () {
-    let name = '', col = 0;
-    try { name = localStorage.getItem('wce_name') || ''; col = +(localStorage.getItem('wce_col') || 0); } catch (e) { }
+    let name = '', col = '';
+    try { name = localStorage.getItem('wce_name') || ''; col = localStorage.getItem('wce_color') || ''; } catch (e) { }
+    if (!/^#[0-9a-f]{6}$/.test(col)) col = hex(SHIRTS[0]);
     $('nm').value = name;
-    const cols = $('cols');
-    cols.innerHTML = SHIRTS.map((c, i) => `<b data-i="${i}" style="background:${hex(c)}" class="${i === col ? 'on' : ''}" title="Colour ${i + 1}"></b>`).join('');
-    U.col = SHIRTS[col] || SHIRTS[0];
-    cols.addEventListener('click', e => { const b = e.target.closest('b'); if (!b) return; cols.querySelectorAll('b').forEach(x => x.classList.remove('on')); b.classList.add('on'); U.col = SHIRTS[+b.dataset.i]; try { localStorage.setItem('wce_col', b.dataset.i); } catch (er) { } });
+    const cols = $('cols'), pk = $('colpick');
+    cols.insertAdjacentHTML('afterbegin', SHIRTS.map((c, i) => `<b data-c="${hex(c)}" style="background:${hex(c)}" title="Colour ${i + 1}"></b>`).join(''));
+    const setCol = h => { U.col = parseInt(h.slice(1), 16); pk.value = h; let hit = false; cols.querySelectorAll('b').forEach(x => { const on = x.dataset.c === h; hit = hit || on; x.classList.toggle('on', on); }); pk.classList.toggle('on', !hit); document.querySelectorAll('#preview i').forEach(x => x.style.backgroundColor = h); try { localStorage.setItem('wce_color', h); } catch (er) { } };
+    cols.addEventListener('click', e => { const b = e.target.closest('b'); if (b) setCol(b.dataset.c); });
+    pk.addEventListener('input', () => setCol(pk.value.toLowerCase()));
+    setCol(col);
     $('bq').textContent = 'Graphics: ' + (G.quality > 0 ? 'High' : 'Low (faster)');
     $('bq').onclick = () => { try { localStorage.setItem('wce_q', G.quality > 0 ? '0' : '1'); } catch (e) { } location.reload(); };
     const go = mode => { G.initAudio(); const n = ($('nm').value || 'Survivor').trim().slice(0, 16) || 'Survivor'; try { localStorage.setItem('wce_name', n); } catch (e) { } G.game.start(mode, n, U.col, $('code').value); };
@@ -98,7 +101,7 @@
   U.death = function (show, txt) { $('death').hidden = !show; if (txt) $('dtxt').textContent = txt; };
 
   // ---------- per-frame HUD ----------
-  let barSig = '', miniT = 0, lastHp = -1;
+  let stackSig = '', barSig = '', miniT = 0, lastHp = -1;
   U.update = function (dt) {
     const p = G.player; if (!p) return;
     hurtA = Math.max(0, hurtA - dt * 1.2); $('dmg').style.opacity = (hurtA + (p.hp < 30 && !p.dead ? 0.25 + Math.sin(G.time * 5) * 0.1 : 0)).toFixed(2);
@@ -118,6 +121,10 @@
     const t = Math.max(0, G.chaos.timer);
     $('evt').style.width = (100 - t / G.chaos.period * 100) + '%';
     $('evx').textContent = 'Next chaos in ' + Math.ceil(t) + 's';
+    // active stack
+    const act = G.chaos.active, sk = act.map(e => e.seed).join();
+    if (sk !== stackSig) { stackSig = sk; $('stack').innerHTML = act.length ? `<h4>Chaos stack ${act.length}<span>score x${act.length}</span></h4>` + act.map(e => `<div style="--c:${e.ev.tone < 0 ? '#ff6b5b' : e.ev.tone > 0 ? '#8ef0a6' : '#d0a8ff'}"><span>${esc(e.ev.n)}</span><i></i></div>`).reverse().join('') : ''; }
+    const bars = $('stack').querySelectorAll('i'); for (let i = 0; i < bars.length; i++) { const e = act[act.length - 1 - i]; if (e) bars[i].style.transform = 'scaleX(' + Math.max(0, 1 - e.t / e.dur).toFixed(3) + ')'; }
     // hotbar
     const sig = p.inv.map(s => s.id + ':' + s.ammo + ':' + (s.rl > 0 ? 1 : 0) + ':' + Math.round(s.fuel * 10)).join(',') + '|' + p.sel;
     if (sig !== barSig) {

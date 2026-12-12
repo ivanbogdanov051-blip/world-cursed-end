@@ -18,7 +18,7 @@ button.pri{background:var(--acc);border-color:var(--acc);color:#1b0a08}button.pr
 input{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:#0f0607;border:1px solid #5a3430;border-radius:10px;padding:10px 12px;min-height:44px}
 h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 [hidden]{display:none!important}
-#vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55));}
+#vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 62%,rgba(0,0,0,.34));}
 #dmg{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 40%,rgba(200,0,0,.65));opacity:0;transition:opacity .15s}
 #flashov{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0}
 #tint{position:fixed;inset:0;pointer-events:none;opacity:0;mix-blend-mode:multiply}
@@ -31,8 +31,24 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 #menu .row>*{flex:1 1 140px}
 #menu label{display:block;font-size:13px;color:var(--dim);margin:12px 0 4px}
 #cols{display:flex;gap:8px;flex-wrap:wrap}
-#cols b{width:36px;height:36px;border-radius:50%;border:3px solid transparent;cursor:pointer}
+#cols b{width:30px;height:30px;border-radius:50%;border:3px solid transparent;cursor:pointer}
 #cols b.on{border-color:#fff}
+#cols input{width:46px;height:30px;min-height:0;padding:2px;border-radius:10px;border:3px solid #5a3430;cursor:pointer}
+#cols input.on{border-color:#fff}
+.pickrow{display:flex;justify-content:space-between;align-items:center;gap:16px}
+#preview{position:relative;width:44px;height:74px;flex:none}
+#preview i{position:absolute;background:#1f6fff;transition:background-color .15s}
+#preview i:nth-child(1){left:12px;top:0;width:20px;height:20px;filter:brightness(1.25)}
+#preview i:nth-child(2){left:10px;top:21px;width:24px;height:27px}
+#preview i:nth-child(3){left:0;top:21px;width:9px;height:27px;filter:brightness(1.15)}
+#preview i:nth-child(4){right:0;top:21px;width:9px;height:27px;filter:brightness(1.15)}
+#preview i:nth-child(5){left:10px;top:49px;width:11px;height:25px;filter:brightness(.7)}
+#preview i:nth-child(6){left:23px;top:49px;width:11px;height:25px;filter:brightness(.7)}
+#stack{position:absolute;left:14px;top:92px;width:min(210px,38vw);font:600 12px Inter;text-shadow:0 1px 3px #000}
+#stack h4{margin:0 0 4px;font:700 13px "Chakra Petch";color:var(--acc2);display:flex;justify-content:space-between}
+#stack div{background:rgba(0,0,0,.45);border-radius:5px;padding:3px 8px 5px;margin-top:3px;position:relative;overflow:hidden;border-left:3px solid var(--c)}
+#stack div span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#stack div i{position:absolute;left:0;right:0;bottom:0;height:2px;background:var(--c);transform-origin:left}
 #mstat{min-height:22px;color:var(--acc2);font-weight:600;margin-top:10px}
 #menu details{margin-top:14px;color:var(--dim);font-size:14px}
 #menu summary{cursor:pointer;color:var(--ink)}
@@ -50,7 +66,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 #banner .ds{font-size:13px;color:var(--ink);opacity:.9;text-shadow:0 1px 6px #000;margin-top:2px}
 #banner .tm{height:5px;background:rgba(0,0,0,.45);border-radius:3px;margin:6px auto 0;width:200px;overflow:hidden}
 #banner .tm i{display:block;height:100%;background:var(--acc2);width:0}
-#banner .nx{font-size:12px;color:var(--dim);margin-top:3px;text-shadow:0 1px 4px #000}
+#banner .nx{font-size:12px;font-weight:600;color:var(--ink);margin-top:3px;text-shadow:0 1px 3px #000,0 0 6px #000}
 #mini{position:absolute;right:14px;top:14px;width:150px;height:150px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(0,0,0,.4)}
 #room{position:absolute;right:14px;top:172px;font:600 12px Inter;text-align:right;text-shadow:0 1px 4px #000;max-width:170px}
 #feed{position:absolute;right:14px;top:210px;width:260px;font-size:13px;text-align:right}
@@ -101,7 +117,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 #trow .btn{position:static;width:52px;height:52px;font-size:11px}
 #joy{position:absolute;width:120px;height:120px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(0,0,0,.2);display:none}
 #joy i{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.35)}
-@media (max-width:700px){#mini{width:104px;height:104px}#room{top:124px}#feed{top:160px;width:200px}#banner{width:56vw}#chatlog{bottom:170px}#bar div{height:50px}#bar div b{margin-top:8px;font-size:10px}#iname{bottom:72px}}
+@media (max-width:700px){#mini{width:104px;height:104px}#room{top:124px}#feed{top:206px;width:170px;font-size:11px}#banner{width:88vw;top:118px}#stack{top:206px}#score{max-width:55vw}#chatlog{bottom:170px}#bar div{height:50px}#bar div b{margin-top:8px;font-size:10px}#iname{bottom:72px}}
 </style>
 </head>
 <body>
@@ -111,6 +127,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 <div id="hud" hidden>
   <div id="hp"><div class="lbl"><span id="pname">You</span><span id="hpt">100</span></div><div class="bar"><div class="fill" id="hpf"></div></div><div id="status"></div></div>
   <div id="score"></div>
+  <div id="stack"></div>
   <div id="banner"><div class="ev" id="evn">Calm before the storm</div><div class="ds" id="evd">The first chaos arrives soon.</div><div class="tm"><i id="evt"></i></div><div class="nx" id="evx"></div></div>
   <canvas id="mini" width="300" height="300"></canvas>
   <div id="room"></div>
@@ -143,17 +160,17 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 <div id="menu">
   <div class="card">
     <h1>World Cursed End</h1>
-    <p class="sub">Every 30 seconds the city gets something new: meteors, zombie hordes, low gravity, supply drops, tsunamis, disco. Loot buildings, ragdoll your friends, survive.</p>
+    <p class="sub">Every 30 seconds the city gets something new, and it stacks on top of everything already happening. Loot buildings, ragdoll your friends, survive.</p>
     <label for="nm">Your name</label>
     <input id="nm" maxlength="16" placeholder="Survivor">
     <label>Your colour</label>
-    <div id="cols"></div>
+    <div class="pickrow"><div id="cols"><input type="color" id="colpick" title="Any colour" aria-label="Pick any colour"></div><div id="preview" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
     <div class="row" style="margin-top:18px"><button class="pri" id="bsolo">Play solo</button><button id="bhost">Host game</button></div>
     <div class="row"><input id="code" maxlength="6" placeholder="Room code" style="text-transform:uppercase"><button id="bjoin">Join game</button></div>
     <div class="row"><button id="bq">Graphics: High</button></div>
     <div id="mstat"></div>
     <details><summary>Controls</summary>
-      <p><kbd>WASD</kbd> move, <kbd>Shift</kbd> sprint, <kbd>Space</kbd> jump, mouse to look, <kbd>Left click</kbd> use item, <kbd>Right click</kbd> zoom, <kbd>E</kbd> pick up, <kbd>Q</kbd> drop, <kbd>1</kbd>–<kbd>6</kbd> or wheel to switch, <kbd>R</kbd> reload.</p>
+      <p><kbd>WASD</kbd> move, <kbd>Space</kbd> jump, mouse to look, <kbd>Left click</kbd> use item, <kbd>Right click</kbd> zoom, <kbd>E</kbd> pick up, <kbd>Q</kbd> drop, <kbd>1</kbd>–<kbd>6</kbd> or wheel to switch, <kbd>R</kbd> reload.</p>
       <p><kbd>F</kbd> kick, <kbd>G</kbd> push, <kbd>H</kbd> hold and throw, <kbd>V</kbd> all moves, <kbd>B</kbd> emotes, <kbd>T</kbd> or <kbd>Enter</kbd> chat, <kbd>I</kbd> item and disaster index, <kbd>Esc</kbd> free the mouse.</p>
       <p>On phones: left thumb moves, right thumb looks, buttons on the right.</p>
     </details>
@@ -167,6 +184,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 <script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <script src="js/core.js"></script>
+<script src="js/post.js"></script>
 <script src="js/world.js"></script>
 <script src="js/physics.js"></script>
 <script src="js/fx.js"></script>

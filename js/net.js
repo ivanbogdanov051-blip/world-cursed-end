@@ -50,8 +50,7 @@
   function welcome() {
     const players = [{ id: N.myId, ...N.myInfo() }];
     for (const [id, inf] of N.info) players.push({ id, ...inf });
-    const cur = G.chaos.cur;
-    return { t: 'welcome', seed: G.world.seed, bd: G.world.buildings.filter(b => !b.alive).map(b => b.id), players, timer: G.chaos.timer, ch: cur ? { i: cur.idx, t: cur.t } : null };
+    return { t: 'welcome', seed: G.world.seed, bd: G.world.buildings.filter(b => !b.alive).map(b => b.id), players, timer: G.chaos.timer, ch: G.chaos.active.map(e => ({ i: e.idx, s: e.seed, t: e.t })), tod: G.tod };
   }
   N.send = function (msg) {
     if (N.mode === 'solo') return;
@@ -85,6 +84,8 @@
   N.applyWelcome = function (w) {
     for (const p of w.players) N.addRemote(p.id, p);
     for (const id of w.bd) { const b = G.world.buildings[id]; if (b) G.world.destroyBuilding(b, null, true); }
+    if (typeof w.tod === 'number') G.tod = w.tod % 1;
+    if (Array.isArray(w.ch)) for (const e of w.ch.slice(0, 8)) G.chaos.trigger(e.i | 0, e.s | 0, Math.max(0.01, +e.t || 0));
     G.chaos.timer = w.timer;
     N.send({ t: 'hi', ...N.myInfo() });
   };
@@ -120,6 +121,7 @@
       case 'throw': if (m.to === N.myId && G.player && G.player.heldBy === src) { const p = G.player; p.heldBy = null; p.ragMin = 1.2; p.ragT = 0; if (Array.isArray(m.v)) for (const v of p.pv) v.set(+m.v[0] || 0, +m.v[1] || 0, +m.v[2] || 0); } break;
       case 'chaos': if (N.mode === 'client') { G.chaos.trigger(m.i | 0, m.s | 0); G.chaos.timer = G.chaos.period; } break;
       case 'bd': { const b = G.world.buildings[m.b | 0]; if (b && b.alive) G.world.destroyBuilding(b, null, true); break; }
+      case 'br': G.world.restoreBuilding(G.world.buildings[m.b | 0], true); break;
       case 'kill': { const a = N.info.get(m.k), v = N.info.get(m.f); const an = m.k === N.myId ? G.game.name : a ? a.name : 'The city', vn = v ? v.name : 'Someone'; G.ui.feed(an + ' wrecked ' + vn); if (m.k === N.myId) G.game.addScore(5); break; }
     }
   }
@@ -154,7 +156,7 @@
     if (c.pos.distanceToSquared(tp) > 100) c.pos.copy(tp); else c.pos.lerp(tp, k);
     let dy = s.y - c.yaw; while (dy > Math.PI) dy -= 6.283; while (dy < -Math.PI) dy += 6.283; c.yaw += dy * k;
     c.pitch = s.pi || 0; c.anim.spd = s.sp || 0; c.onGround = !!s.g; c.air = s.g ? 0 : c.air + dt;
-    c.anim.phase += dt * c.anim.spd * 2.3 / Math.max(0.5, c.scale);
+    c.anim.phase += dt * G.chars.stride(c.anim.spd / Math.max(0.5, c.scale));
     if (s.e >= 0) { if (c.emote !== s.e) { c.emote = s.e; c.emoteT = G.time - (s.et || 0); } } else c.emote = -1;
     c.act = s.a && G.chars.ACTS[s.a] ? { k: s.a, t: Math.min(s.at + (G.time - (c.netT || G.time)), G.chars.ACTS[s.a].d - 0.01), done: true } : null;
     c.hold = s.ho ? (s.ho === N.myId ? G.player : G.chars.byId.get(s.ho) || null) : null;
