@@ -5,6 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>World Cursed End</title>
 <meta name="claude:search" content="A 3D city sandbox game with ragdoll physics where a random disaster or blessing hits the city every 30 seconds. Players explore enterable buildings, loot from 1,300 generated weapons and gadgets, and fight zombies, robots and storms. Includes peer-to-peer free-for-all multiplayer with chat, emotes and physical interactions, plus touch controls.">
+<meta name="theme-color" content="#160a0c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-180.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Cursed End">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -173,6 +182,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
     <div class="row" style="margin-top:18px"><button class="pri" id="bsolo">Play solo</button><button id="bhost">Host game</button></div>
     <div class="row"><input id="code" maxlength="6" placeholder="Room code" style="text-transform:uppercase"><button id="bjoin">Join game</button></div>
     <div class="row"><button id="bq">Graphics: High</button></div>
+    <div class="row" id="inst" hidden><button id="binst">Install game</button><p id="insttip" class="sub" style="margin:0;flex-basis:100%" hidden>Tap the Share button, then Add to Home Screen.</p></div>
     <div id="mstat"></div>
     <details><summary>Controls</summary>
       <p><kbd>WASD</kbd> move, <kbd>Space</kbd> jump, mouse to look, <kbd>Left click</kbd> use item, <kbd>Right click</kbd> zoom, <kbd>E</kbd> pick up or drive a car, <kbd>Q</kbd> drop, <kbd>1</kbd>–<kbd>6</kbd> or wheel to switch, <kbd>R</kbd> reload, <kbd>C</kbd> first or third person.</p>
@@ -188,8 +198,8 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 <div class="pan" id="pact" hidden><h3>Moves <button data-close>Close</button></h3><div class="grid" id="gact"></div></div>
 <div class="pan" id="pcodex" hidden><h3><span id="ctitle">Index</span> <button data-close>Close</button></h3><div class="tabs"><button id="tbi" class="on">Items</button><button id="tbe">Disasters and blessings</button></div><div id="codexl"></div></div>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
-<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script src="lib/three.min.js"></script>
+<script src="lib/peerjs.min.js"></script>
 <script src="js/textures.js"></script>
 <script src="js/core.js"></script>
 <script src="js/post.js"></script>
@@ -204,5 +214,6 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 <script src="js/net.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/main.js"></script>
+<script src="js/install.js"></script>
 </body>
 </html>
