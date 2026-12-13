@@ -2,7 +2,8 @@
 (function (G) {
   const V = THREE.Vector3;
   const It = G.items = { projs: [], deps: [], timers: [] };
-  const RAR = It.RAR = [{ n: 'Common', c: '#c9c9c9' }, { n: 'Uncommon', c: '#5fd16a' }, { n: 'Rare', c: '#4aa3ff' }, { n: 'Epic', c: '#b36bff' }, { n: 'Legendary', c: '#ffb347' }, { n: 'Mythic', c: '#ff4d6d' }];
+  const RAR = It.RAR = [{ n: 'Common', c: '#c9c9c9' }, { n: 'Uncommon', c: '#5fd16a' }, { n: 'Rare', c: '#4aa3ff' }, { n: 'Epic', c: '#b36bff' }, { n: 'Legendary', c: '#ffb347' }, { n: 'Mythic', c: '#ff4d6d' }, { n: 'Ultra', c: '#35f5ff' }]; // Ultra is never found, only sold (ultra.js, home.js)
+  It.SLOTS = 10; // how many items fit in the bag
   const _v = new V(), _v2 = new V(), _v3 = new V(), _rc = {}, _hc = {}, PP = new V(), PD = new V();
 
   // ---------- shape helpers (model space: +z forward, origin at the grip) ----------
@@ -96,7 +97,7 @@
   const EFX = ['fire', 'ice', 'shock', 'toxic', 'boom', 'grav', 'repel', 'bounce', 'vamp', 'rag', 'launch', 'tiny', 'grow', 'party', 'spook', 'glue', 'thunder'];
   const EN = { ice: 'freeze', shock: 'lightning arcs', toxic: 'poison', boom: 'explosions', grav: 'black hole', repel: 'shockwave', bounce: 'bounce', vamp: 'healing', rag: 'ragdoll', tiny: 'shrink', grow: 'growth', party: 'dancing', spook: 'fear', thunder: 'thunder', gold: 'loot' };
   const ITEMS = It.ITEMS = [];
-  const BYR = [[], [], [], [], [], []];
+  const BYR = [[], [], [], [], [], [], []];
   for (let mi = 0; mi < M.length; mi++) for (let bi = 0; bi < B.length; bi++) {
     const id = ITEMS.length, r = G.mulberry(id * 7919 + 13), v = 0.86 + r() * 0.4, b = B[bi], m = M[mi];
     let dmg = (b.dmg || 0) * v, rate = b.rate || 1, kb = b.kb || 0, ammo = b.ammo || 0;
@@ -137,18 +138,18 @@
   const COL = { k: 0x2a2d33, m: 0x9aa0a8, w: 0x7a4a2a, x: 0x15151a, r: 0xb3261e, g: 0x4e6b3a, o: 0xd9682b, y: 0xe3c341, wh: 0xe8e6e0, f: 0x6f8f9a, bt: 0x3c6b3a, p: 0xe86aa6, pu: 0x3c1f4f, bl: 0x2e6fb2 };
 
   // ---------- inventory ----------
-  It.slot = id => ({ id, ammo: ITEMS[id].ammo || 0, cd: 0, rl: 0, fuel: 1, modT: 0, c4: [], sp: [0, 0, 0] });
+  It.slot = id => ({ id, ammo: ITEMS[id].ammo || 0, cd: 0, rl: 0, fuel: 1, modT: 0, c4: [], sp: [0, 0, 0, 0, 0] });
   It.give = function (c, id) {
-    if (c.inv.length < 6) { c.inv.push(It.slot(id)); return c.inv.length - 1; }
+    if (c.inv.length < It.SLOTS) { c.inv.push(It.slot(id)); return c.inv.length - 1; }
     const old = c.inv[c.sel];
-    G.world.tossPickup(old.id, c.pts[6], c.yaw, 2.2);
+    G.home.toss(c, old, 2.2);
     c.inv[c.sel] = It.slot(id); return c.sel;
   };
 
   // ---------- mod effects ----------
   It.applyMod = function (k, it, owner, p, t, d, pw) {
     pw = pw || 1;
-    if (owner) { owner._modT = owner._modT || {}; const heavy = { boom: 0.15, thunder: 0.25, grav: 0.8, fire: 0.2, toxic: 0.3, repel: 0.15 }[k]; if (heavy) { if (G.time - (owner._modT[k] || -9) < heavy) return; owner._modT[k] = G.time; } }
+    if (owner) { owner._modT = owner._modT || {}; const heavy = { boom: 0.15, thunder: 0.25, grav: 0.8, fire: 0.2, toxic: 0.3, repel: 0.15, quake: 0.3, geyser: 0.3, pull: 0.4, echo: 0.1 }[k]; if (heavy) { if (G.time - (owner._modT[k] || -9) < heavy) return; owner._modT[k] = G.time; } }
     const ok = t && t !== owner && !t.removed;
     switch (k) {
       case 'fire': G.fx.zone('fire', _v.set(p.x, Math.max(0, p.y - 0.4), p.z), 1.7, 3.5, 10, owner); if (ok) t.st.burn = 4; break;
@@ -172,6 +173,7 @@
       case 'glue': if (ok) t.st.glue = 5; G.fx.puff(p, 0xd4a373, 6); break;
       case 'thunder': It.lightning(p, owner, 40); break;
       case 'uniq': case 'mythic': for (const e of it.extra) It.applyMod(e, it, owner, p, t, d, pw); break;
+      default: if (It.EF[k]) It.EF[k](it, owner, p, ok ? t : null, d, pw);
     }
   };
   It.moveChar = function (c, p) {
@@ -202,6 +204,7 @@
     if (t.type === 'robot') G.fx.spark(p, 6, 0xffd080, 6);
     G.sfx('hit', p, 0.7);
     It.applyMod(it.m.k, it, owner, p, t, d, 1);
+    if (b.oh && !t.removed) b.oh(owner, it, t, p, d);
   }
   const _hn = new THREE.Vector3();
   function hitWorld(owner, it, p, col, d, n) {
@@ -211,7 +214,8 @@
       const bc = col && col.owner ? col.owner.color : 0x77726a, c = new THREE.Color(bc); for (let i = 0; i < 5; i++) G.fx.N.spawn(p.x, p.y, p.z, n.x * (2 + Math.random() * 4) + (Math.random() - 0.5) * 3, n.y * 3 + Math.random() * 3, n.z * (2 + Math.random() * 4) + (Math.random() - 0.5) * 3, c, 0.04 + Math.random() * 0.06, 0.6 + Math.random() * 0.5, 16, 0.3, 0, 1);
       c.lerp(new THREE.Color(0x9a948a), 0.5); G.fx.N.spawn(p.x, p.y, p.z, n.x * 1.4, n.y + 0.4, n.z * 1.4, c, 0.25, 0.8, -0.1, 2, 0.9, 0.5, 1);
     } else G.fx.puff(p, 0x8a8478, 3, 0.25);
-    if (col && col.owner && col.owner.alive) { const b = col.owner; G.world.hurt(b, it.dmg * (it.b.bld ? 1.6 : 0.12), p.clone(), owner); if (col.pn && b.alive) { col.pn.hp -= it.dmg * (it.b.bld ? 1.6 * it.b.bld : 0.2); if (col.pn.hp <= 0) G.world.breakPanel(b, col.pn, owner ? owner.pos : null); } }
+    if (col && col.door) G.home.hitDoor(col.door, it.dmg * (it.b.bld ? 1.6 : 0.5), owner);
+    if (col && col.owner && col.owner.alive && !col.owner.shop) { const b = col.owner; G.world.hurt(b, it.dmg * (it.b.bld ? 1.6 : 0.12), p.clone(), owner); if (col.pn && b.alive) { col.pn.hp -= it.dmg * (it.b.bld ? 1.6 * it.b.bld : 0.2) * G.world.armor(b); if (col.pn.hp <= 0) G.world.breakPanel(b, col.pn, owner ? owner.pos : null); } }
     It.applyMod(it.m.k, it, owner, p, null, d, 1);
   }
   function homing(owner, o, d, cone) {
@@ -381,9 +385,9 @@
         for (const c of G.chars.near(p, 16)) { if (c.team === 'enemy' || c.team === 'neutral') c.st.stun = 3.5; }
         if (it) It.applyMod(it.m.k, it, o, p, t, null, 1); break;
       case 'banana': It.deploy('banana', p.clone().setY(0.05 + Math.max(0, p.y - 0.1)), o, it, { t: 120 }); break;
-      case 'meteor': G.fx.explode(p, opt.r || 4.5, opt.dmg || 55, o, { color: 0xff6a20, ignite: true }); G.fx.zone('fire', p.clone().setY(0), 2.5, 5, 10, o); break;
+      case 'meteor': G.fx.explode(p, opt.r || 4.5, opt.dmg || 55, o, { color: 0xff6a20, ignite: true }); G.fx.zone('fire', p.clone().setY(p.y < 1.5 ? 0 : p.y), 2.5, 5, 10, o); break;
       case 'missile': G.fx.explode(p, 3.5, 40, null, {}); break;
-      case 'lavabomb': G.fx.explode(p, 2.6, 28, null, { color: 0xff5010, ignite: true, noBld: true }); G.fx.zone('fire', p.clone().setY(0), 2, 4, 10, null); break;
+      case 'lavabomb': G.fx.explode(p, 2.6, 28, null, { color: 0xff5010, ignite: true, noBld: true }); G.fx.zone('fire', p.clone().setY(p.y < 1.5 ? 0 : p.y), 2, 4, 10, null); break;
       case 'hail': G.fx.puff(p, 0xdff6ff, 4, 0.15); if (t) { G.chars.damage(t, 6, null); } break;
       case 'spit': G.fx.zone('poison', p, 1.6, 3, 8, o); break;
     }
@@ -443,7 +447,7 @@
       }
       const sp = pj.v.length();
       if (It.PU[pj.type] && It.PU[pj.type](pj, dt, sp)) { It.projs.splice(i, 1); continue; }
-      if (pj.type === 'missile' && pj.opt.target && !pj.opt.target.removed) { _v.subVectors(pj.opt.target.pts[1], pj.p).normalize().multiplyScalar(26); pj.v.lerp(_v, Math.min(1, dt * 1.6)); }
+      if (pj.type === 'missile' && pj.opt.target && !pj.opt.target.removed && pj.age < 9) { if (G.survive.sheltered(pj.opt.target)) { pj.opt.target = null; continue; } /* lost you behind a wall */ _v.subVectors(pj.opt.target.pts[1], pj.p).normalize().multiplyScalar(26); pj.v.lerp(_v, Math.min(1, dt * 1.15)); }
       else if (pj.it && has(pj.it, 'homing') && pj.age > 0.1 && sp > 5) { const t = homing(pj.owner, pj.p, _v2.copy(pj.v).divideScalar(sp), 0.5); if (t) { _v.subVectors(t.pts[1], pj.p).normalize().multiplyScalar(sp); pj.v.lerp(_v, Math.min(1, dt * 4)); } }
       pj.v.y -= pj.g * 22 * m.gravity * dt;
       if (m.wind.x || m.wind.z) pj.v.addScaledVector(m.wind, dt * 0.15);
@@ -555,12 +559,19 @@
       }
     } else if (d.type === 'mine') {
       d.mesh.userData.light.visible = Math.sin(G.time * 8) > 0;
+      if (!d.owner && G.player && !G.player.dead) { const q = G.player.pos.distanceTo(d.p); d.bp = (d.bp || 0) - dt; if (q < 7 && d.bp <= 0) { d.bp = 0.12 + q * 0.11; G.sfx('beep', d.p, 0.7, 1.5); G.survive.alert('Mine close by, look for the red light', 0.9); } }
       for (const c of G.chars.list) { if (c.removed || c.dead || c.T.ghost || c === d.owner || (c.kind === 'remote' && !d.owner)) continue; if (c.pos.distanceTo(d.p) < 1.3 * c.scale) { const p = d.p.clone(); p.y += 0.3; G.fx.explode(p, 3.5, d.data.dmg || 55, d.owner || null); if (d.it) It.applyMod(d.it.m.k, d.it, d.owner, p, c, null, 1); d.dead = true; break; } }
     } else if (d.type === 'sing') {
       const r = d.r; d.mesh.userData.ring.rotation.z += dt * 4; d.mesh.scale.setScalar(Math.min(1, (d.data.t - d.t) * 3) * (r / 10) * 1.2 + 0.2);
       for (const c of G.chars.list) {
         if (c.removed || c.kind === 'remote' || c === d.owner) continue;
         _v.subVectors(d.p, c.pts[1]); const dist = _v.length(); if (dist > r) continue;
+        if (d.data.env) { // the disaster: you can outrun it, shelter holds you, and it spits people out again
+          if ((c.sh && c.sh.in) || c.flung > G.time) continue; const u = _v.divideScalar(Math.max(0.1, dist)), f = 1 - dist / r;
+          if (!c.rag && dist < 9) G.chars.ragdoll(c, 1.5); if (c.rag) for (const v of c.pv) v.addScaledVector(u, dt * 34); else c.vel.addScaledVector(u, dt * 130 * f);
+          if (dist < 2.5) { c.flung = G.time + 5; G.chars.damage(c, 22, null); const a = Math.random() * 6.283; for (const v of c.pv) v.set(Math.sin(a) * 22, 11, Math.cos(a) * 22); G.fx.ring(d.p, 8, 0xb07cff, 0.5); G.sfx('whoosh', d.p, 1, 0.6); }
+          continue;
+        }
         if (!c.rag && dist < r * 0.6) G.chars.ragdoll(c, 1.5);
         if (c.rag) for (const v of c.pv) v.addScaledVector(_v, dt * 30 / Math.max(1, dist)); else c.vel.addScaledVector(_v, dt * 6);
         if (dist < 1.5) G.chars.damage(c, 30 * dt, d.owner);
@@ -596,7 +607,7 @@
         return false;
       case 'magnet':
         if (!held) return false;
-        for (const pk of G.world.pickups) if (pk.act && pk.p.distanceTo(c.pos) < 30) pk.mag = c.pts[1].clone().setY(Math.max(0.6, c.pos.y + 0.6));
+        for (const pk of G.world.pickups) if (pk.act && !pk.shop && pk.p.distanceTo(c.pos) < 30) pk.mag = c.pts[1].clone().setY(Math.max(0.6, c.pos.y + 0.6));
         for (const bd of G.phys.bodies) if (!bd.dead && bd.pos.distanceTo(c.pos) < 22) bd.magnet = c.pts[1];
         if (Math.random() < 0.5) G.fx.sparkle(c.pts[6], 0.3, 0xff4040, 1);
         s.modT -= dt; if (s.modT <= 0 && mk !== 'none') { s.modT = 1; const t = G.chars.nearest(c.pos, 8, x => x !== c && !x.dead && G.chars.hostile(c, x)); if (t) mod(t.pts[1], t); }
@@ -675,7 +686,7 @@
   It.tickSlots = function (c, dt) {
     for (const s of c.inv) {
       if (s.cd > 0) s.cd -= dt;
-      for (let i = 0; i < 3; i++) if (s.sp[i] > 0) s.sp[i] -= dt;
+      for (let i = 0; i < s.sp.length; i++) if (s.sp[i] > 0) s.sp[i] -= dt;
       if (s.rl > 0) { s.rl -= dt; if (s.rl <= 0) { s.ammo = ITEMS[s.id].ammo; G.sfx('reload', c === G.player ? null : c.pos, 0.4); } }
       if (ITEMS[s.id].b.g === 'jetpack' && s.fuel < 1) s.fuel = Math.min(1, s.fuel + dt * (c.onGround ? 0.3 : 0.06));
     }
@@ -695,7 +706,7 @@
   };
 
   // ---------- for arsenal.js, specials.js and itemlook.js ----------
-  It.GF = {}; It.PX = {}; It.PU = {}; It.PD = {}; It.GX = {}; It.DU = {}; It.DB = {}; // gun fire, projectile hit / update / end, gadgets, deployables
+  It.GF = {}; It.PX = {}; It.PU = {}; It.PD = {}; It.GX = {}; It.DU = {}; It.DB = {}; It.EF = {}; // gun fire, projectile hit / update / end, gadgets, deployables, effects
   It.x = { hitChar, hitWorld, homing, hitscan, shot, meleeHit, blower, detonate, has, arr, PDEF, EFX, EN, BYR, COL, rc: _rc };
 
   // ---------- NPC shooting ----------

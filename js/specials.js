@@ -1,13 +1,13 @@
 'use strict';
 // Extra attacks for strong items: Rare has one, Epic two, Legendary and Mythic three, the last one being an ultimate.
-// Which ones an item gets depends only on its number, so every player sees the same attacks.
+// This file has the attacks and how they are used; moveset.js has more of them and says which weapon gets which.
 (function (G) {
   const V = THREE.Vector3, It = G.items, X = It.x, { hitChar, hitWorld, hitscan, shot, PDEF, around, freeze, rush } = X;
   const _v = new V(), _w = new V(), _hc = {}, TAU = Math.PI * 2, NONE = It.MODS[0];
-  It.KEYS = [['KeyZ', 'Z'], ['KeyX', 'X'], ['KeyN', 'N']];
+  It.KEYS = [['KeyZ', 'Z'], ['KeyX', 'X'], ['KeyN', 'N'], ['KeyY', 'Y'], ['KeyU', 'U']]; // the last two are for Ultra items
 
   // ---------- helpers ----------
-  const power = it => G.clamp((it.dmg || 30) * (it.b.pel || 1) * Math.sqrt(it.rate || 1), 22, 80) * (1 + Math.max(0, it.rar - 2) * 0.12);
+  const power = it => it.src ? power(it.src) * 2 : G.clamp((it.dmg || 30) * (it.b.pel || 1) * Math.sqrt(it.rate || 1), 22, 80) * (1 + Math.max(0, it.rar - 2) * 0.12);
   const sub = (it, dmg, kb, b, o) => Object.assign({}, it, { dmg, kb, calm: 1, trait: null, m: it.m.k === 'split' ? NONE : it.m, b: Object.assign({}, it.b, b) }, o);
   const facing = c => new V(Math.sin(c.yaw) * Math.cos(c.pitch || 0), Math.sin(c.pitch || 0), Math.cos(c.yaw) * Math.cos(c.pitch || 0));
   // follows where the owner looks, keeping the small correction from the hand to the crosshair
@@ -67,23 +67,13 @@
     titan: { n: 'Titan form', u: 1, d: 'Grows huge and shrugs off damage for a moment.', cd: 30, r: [0, 25], run: (c, it, o, d, R, pw, local) => { if (local) { c.st.grow = 12; c.st.shrink = 0; c.st.shield = Math.max(c.st.shield || 0, 4); G.chars.heal(c, 50); } const p = c.pts[1].clone(); fx(it, p, 50, 2); G.fx.ring(p, 10, it.col.getHex(), 0.6); G.sfx('roar', p, 1.3, 0.6); G.chars.areaHit(p, 7, pw * 0.6, c, 16, true, true); } }
   };
 
-  // ---------- which item gets which ----------
-  const POOL = { g: ['fan', 'over', 'nade', 'swarm', 'ringb', 'storm', 'bjump'], m: ['whirl', 'smash', 'dash', 'wave', 'toss', 'upper'], t: ['triple', 'rain', 'big'], x: ['nova', 'blink', 'aura'] };
-  const ULT = { fire: ['meteor', 'breath'], boom: ['meteor', 'quake'], ice: ['deep'], shock: ['lstorm'], thunder: ['lstorm'], grav: ['hole'], toxic: ['bees'], glue: ['bees'], repel: ['quake'], launch: ['quake'], grow: ['titan'], vamp: ['blades', 'titan'], spook: ['breath', 'bees'], chaos: ['hole', 'meteor'], gold: ['titan', 'meteor'], swap: ['hole'], rag: ['quake', 'blades'] }, ANY = ['meteor', 'lstorm', 'hole', 'deep', 'breath', 'blades', 'quake', 'bees', 'titan'];
-  const HEAVY = /rocket|vortex|ball|grenade|plasma|harpoon|firework/;
-  for (const it of It.ITEMS) {
-    it.sp = []; if (it.rar < 2) continue; const R = G.mulberry(it.id * 9173 + 77), b = it.b;
-    let p = POOL[b.c].slice(); if (b.c === 'g' && (HEAVY.test(b.proj || '') || b.cone || b.gf)) p = ['over', 'nade', 'swarm', 'bjump']; if (b.proj === 'c4' || b.proj === 'banana') p = ['triple', 'rain'];
-    for (let i = p.length - 1; i > 0; i--) { const j = Math.floor(R() * (i + 1)); [p[i], p[j]] = [p[j], p[i]]; }
-    it.sp = p.slice(0, Math.min(2, it.rar - 1));
-    if (it.rar > 3) { const ef = [it.m.k, ...it.extra].filter(e => ULT[e]), u = ef.length && R() < 0.6 ? ULT[ef[Math.floor(R() * ef.length)]] : ANY; let k = u[Math.floor(R() * u.length)]; if (k === 'blades' && b.c !== 'm') k = 'lstorm'; it.sp.push(k); }
-  }
-
   // ---------- what they cost ----------
   // the stronger the attack, the bigger the share of a full magazine (guns) or of all uses (throwables, gadgets) it takes.
   // Things that never run out, like swords, pay nothing.
-  const COST = { bjump: 0.2, blink: 0.2, nade: 0.25, fan: 0.3, nova: 0.3, over: 0.4, ringb: 0.4, triple: 0.4, swarm: 0.5, big: 0.5, aura: 0.5, storm: 0.6, rain: 0.6, deep: 0.7, breath: 0.7, blades: 0.7, bees: 0.7, lstorm: 0.75, meteor: 0.8, hole: 0.8, quake: 0.8, titan: 0.8 };
-  It.spCost = (it, i) => it.ammo && !(it.b.c === 'g' && G.mods && G.mods.infAmmo) ? Math.max(1, Math.round(it.ammo * (COST[it.sp[i]] || 0.3))) : 0;
+  const COST = It.COST = { bjump: 0.2, blink: 0.2, nade: 0.25, fan: 0.3, nova: 0.3, over: 0.4, ringb: 0.4, triple: 0.4, swarm: 0.5, big: 0.5, aura: 0.5, storm: 0.6, rain: 0.6, deep: 0.7, breath: 0.7, blades: 0.7, bees: 0.7, lstorm: 0.75, meteor: 0.8, hole: 0.8, quake: 0.8, titan: 0.8 };
+  It.spCost = (it, i) => it.ammo && !(it.b.c === 'g' && G.mods && G.mods.infAmmo) ? Math.max(1, Math.round(it.ammo * (COST[SP[it.sp[i]].base || it.sp[i]] || 0.3))) : 0;
+
+  X.spk = { power, sub, track, turned, hand, ok, move, target, fx, mod, facing };
 
   // ---------- using them ----------
   It.special = function (c, it, i, o, d, seed, local) { const S = it.sp && SP[it.sp[i]]; if (S && !c.dead && !c.removed) S.run(c, it, o.clone(), d.clone().normalize(), G.mulberry(seed), power(it), local); };
@@ -95,7 +85,7 @@
       if (s.ammo < cost) { if (c === G.player) { G.ui.feed(S.n + ' needs ' + cost + (gun ? ' rounds' : cost > 1 ? ' uses' : ' use') + ', ' + Math.max(0, s.ammo) + ' left'); G.sfx('click', null, 0.6); if (gun) { s.rl = 1.3; G.sfx('reload', null, 0.6); } } return false; }
       s.ammo -= cost; if (s.ammo <= 0) { if (gun) s.rl = 1.3; else if (it.b.proj !== 'c4') It.removeSlot(c, s); }
     }
-    s.sp[i] = S.cd; c.spT = G.time + (S.u ? 2.2 : 1); c.held = s.id; c.emote = -1; const seed = (Math.random() * 1e9) | 0;
+    s.sp[i] = S.cd * (it.rar > 5 ? 0.5 : 1); c.spT = G.time + (S.u ? 2.2 : 1); c.held = s.id; c.emote = -1; const seed = (Math.random() * 1e9) | 0;
     It.special(c, it, i, o, d, seed, true); if (S.u) { G.fx.flash(c.pts[1], it.col.getHex(), 8, 16, 0.4); fx(it, c.pts[1], 24, 0.9); }
     if (G.net) G.net.send({ t: 'use', i: s.id, x: i, o: X.arr(o), d: X.arr(d), s: seed, f: c.kind === 'bot' ? c.id : undefined });
     return true;

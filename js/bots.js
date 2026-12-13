@@ -95,9 +95,9 @@
     else if (!b.foe || b.foe.team === 'enemy' || R() < 0.35) { if (R() < 0.35 * b.p.soc) quip(c, ['Oh, it is on, @.', 'Bad idea, @!', 'Hey! What was that for, @?', 'You want a fight, @? Fine.'], 14, src); setFoe(c, src); }
   };
   B.onDeath = function (c, src) {
-    src = owner(src); const b = c.bot; b.foe = b.plan = null;
+    src = owner(src); const b = c.bot; b.foe = b.plan = null; G.home.botDied(c);
     if (person(src) && src !== c) {
-      like(c, src, -1.5); G.ui.feed(nameOf(src) + ' wrecked ' + c.name); if (src === G.player) G.game.addScore(5);
+      like(c, src, -1.5); G.ui.feed(nameOf(src) + ' wrecked ' + c.name); if (src === G.player) { G.game.addScore(5); G.home.killed(c.name); }
       if (src.kind === 'bot') B.gloat(src, c);
       else if (R() < 0.4) quip(c, ['Okay, that was clean.', 'I will be back, @.', 'Rude.', 'gg', 'How did you even hit that, @?', 'Lag. Definitely lag.'], 8, src, 1);
     } else if (R() < 0.15) quip(c, ['This city hates me.', 'Wrecked by the weather again.', 'I saw that coming and still died.'], 20, null, 1);
@@ -149,7 +149,7 @@
   const face = (c, p, dt, k) => turn(c, Math.atan2(p.x - c.pos.x, p.z - c.pos.z), dt, k);
 
   // ---------- fighting ----------
-  const ITEM = s => G.items.ITEMS[s.id], blast = b => (b.c === 't' && !/banana|flash|shuriken|axe|boomer/.test(b.proj)) || /rocket|grenade|plasma|firework|^ball/.test(b.proj || '');
+  const ITEM = s => G.items.ITEMS[s.id], blast = b => (b.c === 't' && !/banana|flash|shuriken|axe|boomer/.test(b.proj) && !b.soft) || b.boom || /rocket|grenade|plasma|firework|^ball/.test(b.proj || '');
   function choose(c, dist) { // best thing in the bag for this distance
     let bi = 0, bs = -1;
     c.inv.forEach((s, i) => {
@@ -175,7 +175,7 @@
     if (c.hold) { // swing them round, then let fly
       if (!(b.holdT > 0)) b.holdT = rnd(0.4, 1.4); b.holdT -= dt; turn(c, c.yaw + 0.5, dt, 14); if (b.holdT <= 0) { if (R() < 0.6) C.release(c, 1); else C.act(c, pick(['kick', 'push', 'uppercut'])); } return;
     }
-    if (b.wepT <= 0) { b.wepT = rnd(1.2, 3); if (!c.act) { b.rush = dist < 14 && R() < 0.25 + b.p.ag * 0.25; const m = b.rush ? c.inv.findIndex(s => ITEM(s).b.c === 'm') : -1; c.sel = m >= 0 ? m : choose(c, dist); } if (R() < 0.08) useGadget(c, pick(['shield', 'giant', 'turret', 'decoy', 'clones', 'mines', 'totem', 'freeze'])); }
+    if (b.wepT <= 0) { b.wepT = rnd(1.2, 3); if (!c.act) { b.rush = dist < 14 && R() < 0.25 + b.p.ag * 0.25; const m = b.rush ? c.inv.findIndex(s => ITEM(s).b.c === 'm') : -1; c.sel = m >= 0 ? m : choose(c, dist); } if (R() < 0.08) useGadget(c, pick(['shield', 'giant', 'turret', 'decoy', 'clones', 'mines', 'totem', 'freeze', 'camp', 'skates', 'storm', 'hive'])); }
     b.seeT = (b.seeT || 0) - dt; if (b.seeT <= 0) { b.seeT = 0.25; b.sees = C.los(c, t); }
     const s = c.inv[c.sel], it = s && ITEM(s), w = it && it.b, melee = !w || w.c === 'm' || w.c === 'x', want = melee || b.rush ? 1.3 : w.proj === 'flame' || w.pel ? 6 : 13;
     if (!b.sees || dist > want * 1.6 || (want < 2 && dist > want)) go(c, t.pos, 1, dt);
@@ -237,7 +237,7 @@
     if (P.k === 'walk') { if (go(c, P.p, 2.5, dt)) b.plan = null; c.wantSpeed = 0.8; }
     else if (P.k === 'loot') {
       if (!P.pk.act) b.plan = null;
-      else if (go(c, P.pk.p, 1.4, dt)) { const it = G.items.ITEMS[P.pk.item]; P.pk.act = false; G.look.grab(P.pk, c); b.plan = null; G.sfx('pick', c.pos, 0.6); if (c.inv.length > 5) c.inv.splice(Math.floor(R() * 5), 1); c.sel = G.items.give(c, it.id); if (it.rar > 2) quip(c, ['Ooh, a ' + it.name + '!'], 30); }
+      else if (go(c, P.pk.p, 1.4, dt)) { const it = G.items.ITEMS[P.pk.item]; P.pk.act = false; G.home.took(P.pk); G.look.grab(P.pk, c); b.plan = null; G.sfx('pick', c.pos, 0.6); if (c.inv.length > 5) c.inv.splice(Math.floor(R() * 5), 1); c.sel = G.items.give(c, it.id); if (it.rar > 2) quip(c, ['Ooh, a ' + it.name + '!'], 30); }
     }
     else if (P.k === 'emote') { if (!P.on && c.onGround) { P.on = true; C.startEmote(c, C.emoteId(P.i)); } }
     else if (P.k === 'act') { // walk up to somebody, then do it
@@ -264,6 +264,21 @@
     if (Math.abs(v) < 1.2) { b.slow = (b.slow || 0) + dt; if (b.slow > 1.3) { b.slow = 0; b.rev = 1.1; b.jam = (b.jam || 0) + 1; } } else b.slow = 0;
     for (const o of C.list) if (o.kind === 'remote' && !o.dead && !o.carNet && Math.abs(v) > 6 && o.pos.distanceTo(car.pos) < 2.6 && !(o.ranT > G.time)) { o.ranT = G.time + 1; G.net.send({ t: 'hit', to: o.id, k: 'car', yaw: c.yaw, f: c.id }); }
   }
+  // run inside before gas, cold, acid or lava starts to hurt, wait there until it wears off, and step out of red circles
+  function shelter(c, dt) {
+    const b = c.bot, S = G.survive, ex = c.ex; if (!ex || !c.sh) return false;
+    const w = Math.max(ex.gas, ex.cold, ex.acid, ex.heat), k = !c.sh.in && S.inMark(c.pos);
+    if (k) { c.wish.set(c.pos.x - k.p.x, 0, c.pos.z - k.p.z); if (c.wish.lengthSq() < 0.01) c.wish.x = 1; c.wish.normalize(); turn(c, Math.atan2(c.wish.x, c.wish.z), dt); b.last.copy(c.pos); return true; }
+    if (b.hide && (!b.hide.alive || S.doomed(b.hide) || w < 0.04 || b.hideT > 25)) { b.hide = null; b.hideT = 0; }
+    if (!b.hide) {
+      if (w < 0.4 || (b.foe && w < 0.7) || c.sh.in) return false;
+      const n = S.nearest(c.pos, false, c); if (!n || n.d > 70) return false; b.hide = n.b; b.hideIn = false; b.hideT = 0; c.emote = -1;
+    }
+    b.hideT += dt; const foe = b.foe && !gone(b.foe) && !b.foe.dead && c.pos.distanceTo(b.foe.pos) < 9;
+    if (c.sh.b === b.hide && flat(c.pos, S.door(b.hide, 0)) > 2) { b.last.copy(c.pos); return !foe; }
+    const out = S.door(b.hide, 1.6), d = flat(c.pos, out); if (d < 1.6) b.hideIn = true; else if (d > 9) b.hideIn = false;
+    go(c, b.hideIn ? S.door(b.hide, -3) : out, 0.6, dt); unstick(c, dt); turn(c, Math.atan2(c.wish.x, c.wish.z), dt); return true;
+  }
   // called by the character code once a frame while the bot is on its feet
   B.think = function (c, dt) {
     const b = c.bot; c.wish.set(0, 0, 0); c.wantSpeed = 1; c.wantJump = c.jumpHeld = false; G.items.tickSlots(c, dt);
@@ -274,6 +289,7 @@
     if (c.climb) { const up = b.foe || byId(b.leader); c.climbV = up && up.pos.y > c.pos.y - 1 ? 1 : -1; c.held = null; return; }
     if (c.car) return drive(c, dt);
     if (G.mods.lava > 0.3 && c.pos.y < 0.4 && R() < dt * 5) c.wantJump = true;
+    if (shelter(c, dt)) return;
     const L = byId(b.leader); c.lookAt = b.foe || C.nearest(c.pos, 7, o => person(o) && o !== c && !o.dead);
     if (b.foe && !gone(b.foe) && !b.foe.dead) { c.emote = -1; fight(c, b.foe, dt); }
     else if (b.plan && (b.plan.told || !L)) carryOut(c, dt);
@@ -302,7 +318,7 @@
   function revive(c) {
     const b = c.bot, L = byId(b.leader); c.dead = false; c.hp = c.maxHp; c.rag = false; c.heldBy = c.hold = c.act = c.held = null; c.blend = 0; c.emote = -1; for (const k in c.st) c.st[k] = 0;
     const p = L && !L.dead && !gone(L) && L.pos.y < 1 ? L.pos.clone().add(_v.set(rnd(-6, 6), 0, rnd(-6, 6))) : null;
-    G.items.moveChar(c, p && !G.world.buildingAt(p) ? p : G.world.randomStreet()); c.pos.y = 0; c.vel.set(0, 0, 0); C.setPoseNow(c); arm(c); c.spawnProt = 2.5; b.foe = null; b.stuckAll = 0; b.calm = rnd(8, 20); G.fx.sparkle(c.pts[1], 1, 0xffffff, 12);
+    G.items.moveChar(c, p && !G.world.buildingAt(p) ? p : G.world.randomStreet()); c.pos.y = 0; c.vel.set(0, 0, 0); C.setPoseNow(c); arm(c); c.spawnProt = 2.5; b.foe = b.hide = null; b.stuckAll = 0; b.calm = rnd(8, 20); G.fx.sparkle(c.pts[1], 1, 0xffffff, 12);
   }
   // put an item at somebody's feet; pickups live on each player's own screen
   function hand(c, o, kind) {

@@ -41,7 +41,8 @@
       }`);
     mDown = mk({ t: U(null), px: U(new THREE.Vector2()), first: U(0) }, `
       uniform sampler2D t; uniform vec2 px; uniform float first;
-      vec3 s(vec2 o){ vec3 c = min(texture2D(t, vUv+o*px).rgb, vec3(24.0)); if(first>0.5){ float l = max(c.r,max(c.g,c.b)); c *= smoothstep(1.1,2.6,l); } return c; }
+      vec3 ok(vec3 c){ return (c.r >= 0.0 && c.r < 6e4 && c.g >= 0.0 && c.g < 6e4 && c.b >= 0.0 && c.b < 6e4) ? c : vec3(0.0); } // one broken pixel must not spread into a black square
+      vec3 s(vec2 o){ vec3 c = min(ok(texture2D(t, vUv+o*px).rgb), vec3(24.0)); if(first>0.5){ float l = max(c.r,max(c.g,c.b)); c *= smoothstep(1.1,2.6,l); } return c; }
       void main(){ vec3 c = s(vec2(0.0))*0.5 + (s(vec2(-1.0,-1.0))+s(vec2(1.0,-1.0))+s(vec2(-1.0,1.0))+s(vec2(1.0,1.0)))*0.125; gl_FragColor = vec4(c,1.0); }`);
     mUp = mk({ t: U(null), lo: U(null), px: U(new THREE.Vector2()) }, `
       uniform sampler2D t, lo; uniform vec2 px;
@@ -49,15 +50,16 @@
         b += (texture2D(lo,vUv+vec2(px.x,px.y)).rgb+texture2D(lo,vUv+vec2(-px.x,px.y)).rgb+texture2D(lo,vUv+vec2(px.x,-px.y)).rgb+texture2D(lo,vUv-px).rgb)*0.15;
         gl_FragColor = vec4(c+b,1.0); }`);
     mGod = mk({ t: U(null), tD: U(rtS.depthTexture), sun: U(new THREE.Vector2()) }, `
-      uniform sampler2D t, tD; uniform vec2 sun;
+      uniform sampler2D t, tD; uniform vec2 sun; vec3 ok(vec3 c){ return (c.r >= 0.0 && c.r < 6e4 && c.g >= 0.0 && c.g < 6e4 && c.b >= 0.0 && c.b < 6e4) ? c : vec3(0.0); }
       void main(){ vec2 d = (sun-vUv)/14.0; float j = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(0.06711056,0.00583715)))); vec2 uv = vUv+d*j; vec3 c = vec3(0.0); float w = 1.0;
-        for(int i=0;i<14;i++){ vec2 q = clamp(uv,0.0,1.0); if(texture2DLodEXT(tD,q,0.0).x > 0.9999){ float e = length((q-sun)*vec2(1.7,1.0)); c += min(texture2DLodEXT(t,q,0.0).rgb,vec3(6.0))*w*smoothstep(0.75,0.0,e); } w *= 0.93; uv += d; }
+        for(int i=0;i<14;i++){ vec2 q = clamp(uv,0.0,1.0); if(texture2DLodEXT(tD,q,0.0).x > 0.9999){ float e = length((q-sun)*vec2(1.7,1.0)); c += min(ok(texture2DLodEXT(t,q,0.0).rgb),vec3(6.0))*w*smoothstep(0.75,0.0,e); } w *= 0.93; uv += d; }
         gl_FragColor = vec4(c/14.0,1.0); }`);
     mComp = mk({ t: U(null), tAO: U(null), tB: U(null), tG: U(null), px: U(new THREE.Vector2()), exposure: U(1), ao: U(1), bl: U(1), god: U(0), sat: U(1.04), tD: U(null), tanH: U(new THREE.Vector2()), nf: U(new THREE.Vector2()), sunV: U(new THREE.Vector3()), upV: U(new THREE.Vector3()), sunC: U(new THREE.Color()), hazeC: U(new THREE.Color()), haze: U(0.0016), camY: U(2) }, `
       uniform sampler2D t, tAO, tB, tG; uniform vec2 px; uniform float exposure, ao, bl, god, sat, haze, camY; uniform sampler2D tD; uniform vec2 tanH, nf; uniform vec3 sunV, upV, sunC, hazeC;
+      vec3 ok(vec3 c){ return (c.r >= 0.0 && c.r < 6e4 && c.g >= 0.0 && c.g < 6e4 && c.b >= 0.0 && c.b < 6e4) ? c : vec3(0.0); }
       vec3 fit(vec3 v){ vec3 a = v*(v+0.0245786)-0.000090537; vec3 b = v*(0.983729*v+0.4329510)+0.238081; return a/b; }
       void main(){
-        vec3 c = texture2D(t,vUv).rgb;
+        vec3 c = ok(texture2D(t,vUv).rgb);
         if(ao>0.01){ float o = (texture2D(tAO,vUv+px*vec2(-1.0,-1.0)).r+texture2D(tAO,vUv+px*vec2(1.0,-1.0)).r+texture2D(tAO,vUv+px*vec2(-1.0,1.0)).r+texture2D(tAO,vUv+px*vec2(1.0,1.0)).r)*0.25;
           float l = max(c.r,max(c.g,c.b)); c *= mix(1.0, mix(o,1.0,smoothstep(1.5,4.0,l)), ao); }
         // air: haze that thins out with height and glows towards the sun

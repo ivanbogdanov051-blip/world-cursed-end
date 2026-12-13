@@ -277,7 +277,7 @@
     const g = 22 * G.mods.gravity * (c.st.lowgrav > 0 ? 0.35 : 1), s = c.scale, P = c.pts, Vv = c.pv, wl = G.mods.water, wind = G.mods.wind;
     for (let i = 0; i < NP; i++) {
       const v = Vv[i]; v.y -= g * dt;
-      if (wind.x || wind.z) { v.x += wind.x * dt * 0.6; v.z += wind.z * dt * 0.6; }
+      if ((wind.x || wind.z) && !G.survive.calm(c)) { v.x += wind.x * dt * 0.6; v.z += wind.z * dt * 0.6; }
       if (P[i].y < wl) { v.y += g * 1.3 * dt; v.multiplyScalar(1 - 2 * dt); }
       v.multiplyScalar(0.998);
       c.old[i].copy(P[i]); P[i].addScaledVector(v, dt);
@@ -328,6 +328,7 @@
     if (c.team === 'player' && (G.mods.god || c.spawnProt > 0)) { G.fx.spark(c.pts[1], 4, 0x88ccff, 4); return; }
     if (c.st.shield > 0) { G.fx.spark(c.pts[1], 4, 0x66ccff, 5); return; }
     if (src && src.team === 'ally' && c.team === 'player') return;
+    if (c.team === 'player') { if (!src) dmg = G.survive.soften(c, dmg); else if (src.team === 'enemy') dmg *= 0.75; if (!(dmg > 0)) return; c.hurtT = G.time; }
     c.hp -= dmg; c.flash = 0.1; c.lastSrc = src;
     if (src && src.pos && dmg > 2) { const a = Math.atan2(c.pos.x - src.pos.x, c.pos.z - src.pos.z) - c.yaw, f = Math.min(6, 1.5 + dmg * 0.12); c.flv.x += Math.sin(a) * f; c.flv.z += Math.cos(a) * f; }
     if (c === G.player) { G.ui.hurt(dmg); G.fx.shake(Math.min(0.35, dmg / 70)); }
@@ -344,7 +345,7 @@
     if (c === G.player) { G.game.onDeath(src); return; }
     if (c.kind === 'bot') { G.bots.onDeath(c, src); return; }
     if (c.team === 'enemy') {
-      if (src === G.player || (src && src.owner === G.player)) G.game.addScore(c.type === 'titan' ? 50 : c.type === 'brute' ? 10 : 1);
+      if (src === G.player || (src && src.owner === G.player)) { G.game.addScore(c.type === 'titan' ? 50 : c.type === 'brute' ? 10 : 1); G.home.slew(c.type); }
       if (Math.random() < (c.type === 'titan' ? 1 : c.type === 'brute' ? 1 : 0.4)) G.world.tossPickup(G.items.randomItem(null, c.type === 'titan' ? 4 : c.type === 'brute' ? 2 : 0), c.pts[2]);
       if (opt && opt.gold) for (let i = 0; i < 2; i++) G.world.tossPickup(G.items.randomItem(null, 3), c.pts[2]);
     }
@@ -357,11 +358,12 @@
       const k = 1 - d / R;
       if (opt && opt.friendly && (c.team === 'player' || c.team === 'ally')) continue;
       if (opt && opt.safe && c === owner) continue;
+      if (!owner && c.kind !== 'remote' && G.survive.shielded(p, c)) { C.damage(c, dmg * k * 0.12, owner, opt); continue; } // walls stop disasters
       _v.subVectors(c.pts[1], p).normalize();
       C.damage(c, dmg * Math.min(1, k * 1.4), owner, opt);
       _v.multiplyScalar((10 + r * 2) * k); _v.y += (5 + r) * k;
       if (c === G.player || c.kind !== 'remote') C.push(c, _v, k > 0.2, 1.5 + k * 2);
-      if (opt && opt.ignite) c.st.burn = Math.max(c.st.burn, 3);
+      if (opt && opt.ignite) c.st.burn = Math.max(c.st.burn, owner ? 3 : 1.2);
     }
   };
   C.areaHit = function (p, r, dmg, owner, kb, rag, safe) {
@@ -684,10 +686,11 @@
     }
     c.vel.y -= 22 * m.gravity * (st.lowgrav > 0 ? 0.35 : 1) * dt;
     if (isP && m.fly > 0 && c.jumpHeld) c.vel.y = Math.min(c.vel.y + 46 * m.fly * dt, 9 * m.fly);
-    if (m.wind.x || m.wind.z) c.vel.addScaledVector(m.wind, dt * (ground ? 0.3 : 0.9) / Math.max(1, s));
+    if ((m.wind.x || m.wind.z) && !G.survive.calm(c)) c.vel.addScaledVector(m.wind, dt * (ground ? 0.3 : 0.9) / Math.max(1, s));
     let inWater = false;
     if (c.pos.y + 1.0 * s < m.water) { inWater = true; c.vel.y += 22 * 1.25 * dt; c.vel.multiplyScalar(1 - 1.8 * dt); }
     if (c.wantJump && (ground || inWater)) { c.vel.y = (isP ? 9.6 : 8.2) * m.jump * Math.sqrt(s) * (st.spring > 0 ? 1.9 : 1); if (c === G.player) G.sfx('jump', null, 0.5); }
+    if (m.glide && isP && c.vel.y < -11 && (c.jumpHeld || c.kind === 'bot')) c.vel.y = G.damp(c.vel.y, -11, 9, dt); // hold jump to land softly
     if (c.vel.y < -45) c.vel.y = -45;
     const py0 = c.pos.y, vy0 = c.vel.y;
     // fast movers are stepped so they cannot pass through walls
@@ -704,7 +707,6 @@
       if (imp > 21 && !(m.bounce > 0)) { C.damage(c, (imp - 21) * 2.5, null); if (imp > 26) C.ragdoll(c, 1.5); G.fx.dust(c.pos, 6, 1.2); }
     }
     c.onGround = g; c.air = g ? 0 : c.air + dt;
-    if (m.lava > 0 && g && c.pos.y < 0.15 && c.team !== 'enemy') { c.st.burn = Math.max(c.st.burn, 1); C.damage(c, 14 * dt * m.lava, null); }
     const lim = G.world.half + 140; c.pos.x = G.clamp(c.pos.x, -lim, lim); c.pos.z = G.clamp(c.pos.z, -lim, lim);
     const hs = Math.hypot(c.vel.x, c.vel.z);
     const ph0 = c.anim.phase; c.anim.spd = hs; c.anim.phase += dt * C.stride(hs / Math.max(0.5, s));
@@ -723,13 +725,11 @@
       if (c.flash > 0) c.flash -= dt;
       if (c.spawnProt > 0) c.spawnProt -= dt;
       if (c.kind === 'remote') { G.net.updateRemote(c, dt); continue; }
+      if (c.team !== 'enemy') G.survive.tick(c, dt);
       if (!c.dead) {
         if (st.burn > 0) { C.damage(c, 7 * dt, c.lastSrc); if (Math.random() < 0.5) G.fx.fire(c.pts[1], 1, 0.6 * c.scale); }
         if (st.poison > 0) { C.damage(c, 5 * dt, c.lastSrc); if (Math.random() < 0.15) G.fx.puff(c.pts[0], 0x7cff3a, 1); }
         if (c.team !== 'enemy') {
-          if (m.acid > 0 && !G.world.covered(c.pts[0])) { if (Math.random() < 0.1) c._acid = 1; C.damage(c, 5 * m.acid * dt, null); }
-          if (m.poison > 0) C.damage(c, 2.5 * m.poison * dt, null);
-          if (m.cold > 0) C.damage(c, 1.2 * m.cold * dt, null);
           if (m.heal > 0) c.hp = Math.min(c.maxHp, c.hp + m.heal * dt);
         }
         if (c.hold && (c.hold.removed || (c.hold.kind !== 'remote' && c.hold.heldBy !== c))) c.hold = null;

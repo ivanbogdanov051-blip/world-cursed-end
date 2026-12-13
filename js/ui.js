@@ -47,8 +47,8 @@
   function actHint(k) { return { slap: 'Quick and rude', uppercut: 'Sends them up', headbutt: 'Short range', trip: 'No damage, big fall', tackle: 'Dive into someone', hug: 'Heals you both', highfive: 'Heals you both', fist: 'Heals you both', shake: 'Heals you both', spinkick: 'Hits everyone around you', slam: 'Throws them behind you', scare: 'Makes people run', revive: 'Get a friend back up' }[k] || ''; }
   U.mstat = t => { $('mstat').textContent = t; };
   U.hideMenu = () => { $('menu').hidden = true; $('hud').hidden = false; if (G.isMobile) $('touch').hidden = false; };
-  U.anyPanel = () => !$('pemote').hidden || !$('pact').hidden || !$('pcodex').hidden || G.input.typing;
-  U.closePanels = () => { ['pemote', 'pact', 'pcodex'].forEach(i => $(i).hidden = true); };
+  U.anyPanel = () => !$('pemote').hidden || !$('pact').hidden || !$('pcodex').hidden || !$('peco').hidden || G.input.typing;
+  U.closePanels = () => { ['pemote', 'pact', 'pcodex', 'peco'].forEach(i => $(i).hidden = true); };
   U.toggle = function (id) {
     const el = $(id), was = !el.hidden; U.closePanels();
     if (!was) { el.hidden = false; if (document.pointerLockElement) document.exitPointerLock(); if (id === 'pcodex') U.codex(U.ctab || 'items'); }
@@ -61,7 +61,7 @@
       L.innerHTML = G.items.ITEMS.map(it => { const f = found.has(it.id); const ds = G.items.describe(it.id); return `<div class="${f ? '' : 'no'}" style="border-color:${G.items.RAR[it.rar].c}" title="${f ? esc(ds.d) : ''}"><b>${f ? esc(it.name) : 'Unknown'}</b><br>${G.items.RAR[it.rar].n}${f ? ' · ' + esc(ds.s) : ''}</div>`; }).join('');
     } else {
       $('ctitle').textContent = 'Chaos seen: ' + G.chaos.seen.size + ' of ' + G.chaos.total;
-      L.innerHTML = G.chaos.list.map((e, i) => { const f = G.chaos.seen.has(i); return `<div class="${f ? '' : 'no'}" style="border-color:${e.tone < 0 ? '#ff4d4d' : e.tone > 0 ? '#7be495' : '#b36bff'}"><b>#${i + 1} ${f ? esc(e.n) : 'Not seen yet'}</b><br>${f ? esc(e.d) : ''}</div>`; }).join('');
+      L.innerHTML = G.chaos.list.map((e, i) => { const f = G.chaos.seen.has(i); return `<div class="${f ? '' : 'no'}" style="border-color:${e.tone < 0 ? '#ff4d4d' : e.tone > 0 ? '#7be495' : '#b36bff'}"><b>#${i + 1} ${f ? esc(e.n) : 'Not seen yet'}</b><br>${f ? esc(e.d) + G.survive.tipsOf(e).map(t => `<br><span style="color:#8ef0a6">${esc(t)}</span>`).join('') : ''}</div>`; }).join('');
     }
   };
   U.chatOpen = function () {
@@ -113,8 +113,8 @@
     if (S.burn > 0) st.push('Burning'); if (S.frozen > 0) st.push('Frozen'); if (S.poison > 0) st.push('Poisoned'); if (S.glue > 0) st.push('Stuck');
     if (S.shield > 0) st.push('Shielded ' + Math.ceil(S.shield)); if (S.invis > 0) st.push('Invisible ' + Math.ceil(S.invis)); if (S.grow > 0) st.push('Giant ' + Math.ceil(S.grow)); if (S.shrink > 0) st.push('Tiny');
     if (p.car) st.push(Math.round(Math.abs(p.car.vf || 0) * 3.6) + ' km/h', 'Car ' + Math.max(0, Math.round(p.car.hp / 1.6)) + '%');
-    if (G.mods.god) st.push('Invincible'); if (p.heldBy) st.push('Grabbed, mash jump'); if (G.mods.acid > 0 && !G.world.covered(p.pts[0])) st.push('Acid rain, get under a roof');
-    if (G.mods.lava > 0.3 && p.onGround && p.pos.y < 0.15) st.push('Lava, get off the ground');
+    if (G.mods.god) st.push('Invincible'); if (p.heldBy) st.push('Grabbed, mash jump');
+    survival(dt);
     $('status').textContent = st.join(' · ');
     $('score').textContent = 'Score ' + G.game.score + ' · Items found ' + G.game.found.size + '/' + G.items.count + ' · Chaos seen ' + G.chaos.seen.size + '/' + G.chaos.total;
     // banner timer
@@ -132,27 +132,49 @@
       $('bar').innerHTML = p.inv.map((s, i) => {
         const it = G.items.ITEMS[s.id], rc = G.items.RAR[it.rar].c;
         const am = s.rl > 0 ? 'Reloading' : it.b.g === 'jetpack' ? Math.round(s.fuel * 100) + '%' : it.ammo ? s.ammo + (it.b.c === 'g' ? '/' + it.ammo : ' left') : '';
-        return `<div data-s="${i}" class="${i === p.sel ? 'on' : ''}"><em>${i + 1}</em><b>${esc(it.name)}</b><span style="font-size:10px;color:#cbbfb3">${am}</span><i style="background:${rc}"></i></div>`;
+        return `<div data-s="${i}" class="${i === p.sel ? 'on' : ''}"><em>${(i + 1) % 10}</em><b>${esc(it.name)}</b><span style="font-size:10px;color:#cbbfb3">${am}</span><i style="background:${rc}"></i></div>`;
       }).join('');
       const cur = p.inv[p.sel];
       if (cur) { const it = G.items.ITEMS[cur.id]; $('iname').innerHTML = `<span style="color:${G.items.RAR[it.rar].c}">${esc(it.name)}</span>`; $('spec').innerHTML = it.sp.map((k, i) => { const n = G.items.spCost(it, i); return `<button data-i="${i}" class="${cur.sp[i] > 0 || n > cur.ammo ? 'cd' : ''}"><kbd class="${cur.sp[i] > 0 ? 't' : ''}">${cur.sp[i] > 0 ? Math.ceil(cur.sp[i]) : G.items.KEYS[i][1]}</kbd>${esc(G.items.SP[k].n)}${n ? `<u title="Uses ${n}">-${n}</u>` : ''}</button>`; }).join(''); }
       else $('spec').innerHTML = '', $('iname').textContent = p.inv.length ? '' : 'Empty hands. Explore buildings for loot.';
     }
     // prompt
-    const pk = G.game.nearPk;
-    const pr = $('prompt');
-    if (pk && !p.dead) {
-      const it = G.items.ITEMS[pk.item], ds = G.items.describe(pk.item);
+    const pk = G.game.nearPk, hm = p.dead || G.ui.anyPanel() ? null : G.home.prompt();
+    const pr = $('prompt'), hmh = h => h.t + (h.s ? '<small>' + esc(h.s) + '</small>' : '');
+    if (hm && hm.strong) { pr.hidden = false; pr.innerHTML = hmh(hm); }
+    else if (pk && !p.dead) {
+      const it = G.items.ITEMS[pk.item], ds = G.items.describe(pk.item), cl = hm && G.home.homes.size === 0;
       pr.hidden = false;
-      pr.innerHTML = `${G.isMobile ? 'Tap USE' : 'Press E'} to pick up <span style="color:${G.items.RAR[it.rar].c}">${esc(it.name)}</span><small>${G.items.RAR[it.rar].n} · ${esc(ds.s)}<br>${esc(ds.d)}</small>`;
+      pr.innerHTML = `${G.isMobile ? 'Tap USE' : 'Press E'} to pick up <span style="color:${G.items.RAR[it.rar].c}">${esc(it.name)}</span>${G.isMobile && cl ? '' : `<small>${G.items.RAR[it.rar].n} · ${esc(ds.s)}${G.isMobile ? '' : '<br>' + esc(ds.d)}</small>`}` + (cl ? '<small style="color:#ffd166">' + esc(hm.t) + '</small>' : '');
     } else if (G.game.nearCar && !p.dead) { pr.hidden = false; pr.innerHTML = (G.isMobile ? 'Tap USE' : 'Press E') + ' to drive' + (G.game.nearCar.drv ? '<small>Someone is in it. They will not be happy.</small>' : ''); }
     else if (p.climb) { pr.hidden = false; pr.innerHTML = G.isMobile ? 'Push up or down to climb<small>JUMP lets go</small>' : 'W up, S down<small>Space lets go</small>'; }
     else if (G.game.nearLad && !p.dead && !p.car) { pr.hidden = false; pr.innerHTML = (G.isMobile ? 'Tap USE' : 'Press E') + (G.game.nearLad.at ? ' to climb down' : ' to climb'); }
+    else if (hm) { pr.hidden = false; pr.innerHTML = hmh(hm); }
     else pr.hidden = true;
     // minimap
     miniT -= dt; if (miniT <= 0) { miniT = 0.12; drawMini(); }
     tags();
   };
+  // how to stay alive: a changing tip for every active disaster, meters that warn before anything hurts, and an arrow to the nearest shelter
+  let svT = 0, tipT = 0, tipI = 0, tipSig = '', svSig = null;
+  function survival(dt) {
+    svT -= dt; tipT -= dt; const S = G.survive, box = $('surv');
+    if (svT <= 0) {
+      svT = 0.1; const s = S.state(), p = G.player, sig = s.t + s.bad + s.bars.map(b => b.k + b.ok).join() + !!s.goal;
+      if (sig !== svSig) {
+        svSig = sig; box.hidden = !s.t && !s.bars.length; box.className = s.bad ? 'bad' : '';
+        box.innerHTML = (s.t ? `<p>${s.goal ? '<i></i>' : ''}<span>${esc(s.t)}</span>${s.goal ? '<b></b>' : ''}</p>` : '') + '<div>' + s.bars.map(b => `<u style="--c:${S.EX[b.k].c}"><s></s><em>${S.EX[b.k].n}</em></u>`).join('') + '</div>';
+      }
+      const f = box.querySelectorAll('s'); s.bars.forEach((b, i) => { if (f[i]) f[i].style.transform = 'scaleX(' + b.v.toFixed(2) + ')'; });
+      if (s.goal) { const a = Math.atan2(s.goal.p.x - p.pos.x, s.goal.p.z - p.pos.z) - G.game.camYaw; box.querySelector('i').style.transform = 'rotate(' + (-a).toFixed(2) + 'rad)'; box.querySelector('b').textContent = Math.round(s.goal.d) + ' m'; }
+    }
+    const act = G.chaos.active, k = act.map(e => e.seed).join();
+    if (k !== tipSig) { tipSig = k; tipI = -1; tipT = 0; }
+    if (tipT <= 0) {
+      const L = []; for (let i = act.length - 1; i >= 0; i--) for (const q of act[i].ev.p) { const P = G.chaos.PRIMS[q]; if (S.TIPS[P.k] && !L.includes(P)) L.push(P); }
+      tipT = 7; tipI = L.length ? (tipI + 1) % L.length : 0; $('evh').innerHTML = L.length ? `<b>${esc(L[tipI].n)}:</b> ${esc(S.TIPS[L[tipI].k])}` : '';
+    }
+  }
   function drawMini() {
     const cv = $('mini'), g = cv.getContext('2d'), p = G.player, W = 300, R = 80, s = W / 2 / R;
     g.clearRect(0, 0, W, W);
@@ -164,9 +186,11 @@
     for (const b of G.world.buildings) {
       if (Math.abs(b.x - p.pos.x) > R + 20 || Math.abs(b.z - p.pos.z) > R + 20) continue;
       g.fillStyle = b.alive ? (b.hp < b.maxHp * 0.5 ? 'rgba(180,110,80,0.85)' : 'rgba(150,146,138,0.85)') : 'rgba(110,40,40,0.6)';
-      g.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d);
+      if (b.home && b.alive) g.fillStyle = '#' + b.home.c.toString(16).padStart(6, '0'); g.fillRect(b.x - b.w / 2, b.z - b.d / 2, b.w, b.d);
       if (b.alive && b.lad) { g.fillStyle = '#ffce3a'; g.fillRect(b.lad.x - 1, b.lad.z - 1, 2, 2); }
     }
+    for (const k of G.survive.marks) { g.strokeStyle = 'rgba(255,70,50,.9)'; g.lineWidth = 1; g.beginPath(); g.arc(k.p.x, k.p.z, k.r, 0, 6.283); g.stroke(); }
+    if (G.survive.goal) { const q = G.survive.goal.p; g.strokeStyle = '#7be495'; g.lineWidth = 1.6; g.beginPath(); g.arc(q.x, q.z, 3.4 + Math.sin(G.time * 6), 0, 6.283); g.stroke(); }
     for (const pk of G.world.pickups) { if (!pk.act || Math.abs(pk.p.x - p.pos.x) > R || Math.abs(pk.p.z - p.pos.z) > R) continue; g.fillStyle = G.items.RAR[G.items.ITEMS[pk.item].rar].c; g.fillRect(pk.p.x - 0.8, pk.p.z - 0.8, 1.6, 1.6); }
     for (const c of G.chars.list) {
       if (c === p || c.removed || c.dead) continue;
@@ -176,6 +200,7 @@
       g.beginPath(); g.arc(c.pos.x, c.pos.z, pl ? 2.6 : c.type === 'titan' ? 4 : 1.6, 0, 6.283); g.fill();
       if (pl) { g.strokeStyle = c.bot ? '#ffd166' : '#fff'; g.lineWidth = 0.6; g.stroke(); }
     }
+    G.home.mini(g, p, R);
     g.restore();
     g.fillStyle = '#fff'; g.beginPath(); g.moveTo(150, 140); g.lineTo(157, 158); g.lineTo(150, 154); g.lineTo(143, 158); g.closePath(); g.fill();
   }
@@ -231,7 +256,7 @@
     document.querySelectorAll('#trow .btn').forEach(b => b.addEventListener('touchstart', e => {
       e.preventDefault(); const k = b.dataset.k;
       if (k === 'kick' || k === 'push' || k === 'hold') G.game.doAct(k);
-      else if (k === 'acts') U.toggle('pact'); else if (k === 'emotes') U.toggle('pemote'); else if (k === 'codex') U.toggle('pcodex'); else if (k === 'chat') U.chatOpen(); else if (k === 'view') G.game.toggleView();
+      else if (k === 'acts') U.toggle('pact'); else if (k === 'emotes') U.toggle('pemote'); else if (k === 'codex') U.toggle('pcodex'); else if (k === 'chat') U.chatOpen(); else if (k === 'view') G.game.toggleView(); else if (k === 'house') G.home.menu();
     }, { passive: false }));
   }
 })(window.G);

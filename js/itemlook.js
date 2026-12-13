@@ -4,8 +4,8 @@
 // a part (wood, steel, leather, glass...) is worked out in the shader, and the glow takes the colour of the rarity.
 (function (G) {
   const V = THREE.Vector3, M4 = THREE.Matrix4, Q = THREE.Quaternion, Col = THREE.Color, It = G.items, X = It.x, PI = Math.PI, TAU = PI * 2;
-  const L = G.look = {}, TYPES = ['b', 'c', 't', 's', 'k', 'd', 'r', 'a', 'g', 'l', 'j', 'o'], CAP = { o: 400, b: 7000, c: 5000, t: 700, s: 3000, k: 700, d: 1800, r: 3000, a: 900, g: 900, l: 600, j: 600 };
-  const RC = It.RAR.map(r => new Col(r.c)), GLOW = [0.16, 0.34, 0.6, 0.85, 1.15, 1.45]; // how strong each rarity shines
+  const L = G.look = {}, TYPES = ['b', 'c', 't', 's', 'k', 'd', 'r', 'a', 'g', 'l', 'j', 'o'], CAP = { o: 500, b: 7000, c: 5000, t: 700, s: 4000, k: 900, d: 2200, r: 3000, a: 900, g: 1300, l: 600, j: 700 };
+  const RC = It.RAR.map(r => new Col(r.c)), GLOW = [0.16, 0.34, 0.6, 0.85, 1.15, 1.45, 1.9]; // how strong each rarity shines
   const _m = new M4(), _m2 = new M4(), _m3 = new M4(), _a = new M4(), _p = new V(), _s = new V(), _v = new V(), _w = new V(), _q = new Q(), _q2 = new Q(), _e = new THREE.Euler(), _c = new Col(), RX = new M4().makeRotationX(-PI / 2), RIGHT = new V(1, 0, 0), FWD = new V(0, 0, 1), ZERO = new M4().makeScale(0, 0, 0);
   const rnd = a => (Math.random() - 0.5) * 2 * a;
 
@@ -50,7 +50,7 @@
 
   // ---------- surfaces ----------
   // 0 paint, 1 polished steel, 2 dark steel, 3 wood, 4 rubber, 5 leather or cord, 6 gold, 7 glass or gem, 8 glowing, 9 cloth, paper or bone, 10 wet skin, 11 rust, 12 scales, 13 soft plastic
-  const SURF = { k: 2, m: 1, w: 3, x: 4, st: 1, dk: 2, br: 6, cu: 6, le: 5, gl: 7, wl: 3, tn: 9, am: 7, f: 10, bt: 7, pu: 9, sk: 10, pi: 10, e: 8 };
+  const SURF = { k: 2, m: 1, w: 3, x: 4, st: 1, dk: 2, br: 6, cu: 6, le: 5, gl: 7, wl: 3, tn: 9, am: 7, f: 10, bt: 7, pu: 9, cb: 9, bw: 9, sk: 10, pi: 10, e: 8 };
   // what the three main colours of every theme in arsenal.js are made of
   const FIN = { Rusty: [11, 3, 11], Toy: [13, 13, 13], Pirate: [3, 2, 6], Jungle: [3, 3, 9], Bone: [9, 9, 5], Candy: [13, 13, 13], Frost: [7, 1, 7], Venom: [2, 4, 0], Samurai: [1, 5, 6], Cyber: [2, 4, 0], Crystal: [7, 2, 7], Storm: [2, 2, 6], Phantom: [1, 2, 1], Solar: [6, 2, 6], Lunar: [1, 2, 1], Royal: [6, 5, 6], Dragon: [12, 4, 6], Angel: [0, 6, 6], Demon: [12, 4, 0], Void: [2, 2, 1] };
   const uT = { value: 0 };
@@ -86,7 +86,7 @@
           if(vK.z > 2.5 && sK != 7. && sK != 8.){ float g = step(.06, 1.-max(an.x, an.y)); float st = mix(.5, n3(vec3(q.z*900., q.xy*40.)), fine); c = mix(c, mix(c, vec3(.7,.72,.76), .72)*(.85+.25*st), g); sM = mix(sM, .95, g); sR = mix(sR, .16+.16*st, g); }
           diffuseColor.rgb = c; }`)
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(sR, .05, 1.);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sM;')
-        .replace('#include <normal_fragment_maps>', G.quality > 0 ? `if(sH != 0.){ vec3 P = -vViewPosition, sx = dFdx(P), sy = dFdy(P), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1) * faceDirection; vec3 gr = sign(dt)*(dFdx(sH)*r1 + dFdy(sH)*r2); normal = normalize(abs(dt)*normal - gr); }` : '')
+        .replace('#include <normal_fragment_maps>', G.quality > 0 ? `if(sH != 0.){ vec3 P = -vViewPosition, sx = dFdx(P), sy = dFdy(P), r1 = cross(sy, normal), r2 = cross(normal, sx); float dt = dot(sx, r1) * faceDirection; vec3 gr = sign(dt)*(dFdx(sH)*r1 + dFdy(sH)*r2); vec3 nn2 = abs(dt)*normal - gr; float nl = dot(nn2, nn2); if(nl > 1e-24 && nl < 1e24) normal = nn2/sqrt(nl); }` : '')
         .replace('#include <emissivemap_fragment>', `{ float fc = clamp(dot(normal, normalize(vViewPosition)), 0., 1.);
           if(sK == 8.){ float pu = .9+.14*sin(uT*3.1+vO.z*16.+vK.y*9.); totalEmissiveRadiance += mix(diffuseColor.rgb, vec3(1.), pow(fc, 3.)*.38)*1.3*pu; diffuseColor.rgb *= .08; }
           if(sM > .5){ // the open sky alone makes dull metal: add the darker street and a bright band to what it mirrors
@@ -109,7 +109,7 @@
   }
   // a list of parts ready to draw: centre, size and one matrix per part
   function compile(sh, it, thick) {
-    const box = new THREE.Box3(), fin = it && it.pal && FIN[it.m.n], tint = it && it.m && it.m.k !== 'none' && !it.pal && it.col;
+    const box = new THREE.Box3(), fin = it && it.pal && (FIN[it.m.n] || X.FIN2[it.m.n]), tint = it && it.m && it.m.k !== 'none' && !it.pal && it.col;
     const parts = sh.map((p, i) => {
       const t = p[0] === 'v' ? 'c' : p[0], m = place(p, 0, new M4()), bb = gbox(t).clone().applyMatrix4(m); if (!(p[11] && p[11][0] === 'saw')) box.union(bb);
       const [k, f] = String(p[7]).split(':'); let c, kind = f ? +f : null;
@@ -286,7 +286,7 @@
   // ---------- every frame ----------
   L.render = function () {
     L.init(); const cam = G.camera, cp = cam.position, t = G.time, dt = Math.min(0.05, G.rdt || 0.016), det = detail(); uT.value = t; cam.updateMatrixWorld(); fr.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
-    for (const k of TYPES) B[k].n[0] = B[k].n[1] = 0;
+    for (const k of TYPES) B[k].n[0] = B[k].n[1] = 0; RC[6].setHSL((t * 0.16) % 1, 1, 0.6); // Ultra shimmers through every colour
     let nh = 0, np = 0, nb = 0; const far = reach(), far2 = far * far, hf2 = far2 * 3.2, near = G.game && G.game.nearPk;
     // in the hand first, so that these are never left out
     for (const c of held) {
@@ -301,15 +301,16 @@
       pk.fo = G.damp(pk.fo || 0, pk === near ? 1 : 0, 9, dt);
       const it = It.ITEMS[pk.item], rar = it.rar, dist = Math.sqrt(d2), ht = pk.t, air = !!pk.vy, pulse = rar > 2 ? 1 + 0.22 * sw(ht * 3.4) : 1, y = pk.p.y + (air ? 0 : sw(ht * 1.9) * 0.06 + pk.fo * 0.16), born = Math.min(1, pk.age / 0.38), pop = born < 1 ? Math.max(0.02, born * (1 + 1.8 * (1 - born) * born)) : 1;
       hc.copy(RC[rar]).multiplyScalar(GLOW[rar] * pulse * 0.42 * (1 + pk.fo * 0.5) * G.clamp((Math.sqrt(hf2) - dist) / 18, 0, 1));
+      if (pk.shop) hc.multiplyScalar(0.3); // on the counter: do not outshine the seller
       const hs = (0.95 + rar * 0.17) * (dist > far ? 0.75 : 1) * pop;
       if (push(halo, nh, _m.compose(_p.set(pk.p.x, y, pk.p.z), cam.quaternion, _s.set(hs, hs, hs)), hc)) nh++;
       if (d2 > far2) continue;
-      if (d2 < far2 * 0.5 && !air) { hc.copy(RC[rar]).multiplyScalar(GLOW[rar] * pulse * 0.55); const w = (1.1 + rar * 0.22) * pop; if (push(pool, np, _m.compose(_p.set(pk.p.x, pk.p.y - 0.54, pk.p.z), _q.identity(), _s.set(w, 1, w)), hc)) np++; }
-      if (rar > 1) { hc.copy(RC[rar]).multiplyScalar(0.16 + 0.11 * (rar - 1) * pulse); const w = 0.28 + rar * 0.07, h = (1.2 + rar * 0.28) * pop; if (push(beam, nb, _m.compose(_p.set(pk.p.x, pk.p.y - 0.5, pk.p.z), _q.setFromAxisAngle(G.UP, Math.atan2(cp.x - pk.p.x, cp.z - pk.p.z)), _s.set(w, h, 1)), hc)) nb++; }
+      if (d2 < far2 * 0.5 && !air && !pk.shop) { hc.copy(RC[rar]).multiplyScalar(GLOW[rar] * pulse * 0.55); const w = (1.1 + rar * 0.22) * pop; if (push(pool, np, _m.compose(_p.set(pk.p.x, pk.p.y - 0.54, pk.p.z), _q.identity(), _s.set(w, 1, w)), hc)) np++; }
+      if (rar > 1 && !pk.shop) { hc.copy(RC[rar]).multiplyScalar(0.16 + 0.11 * (rar - 1) * pulse); const w = 0.28 + rar * 0.07, h = (1.2 + rar * 0.28) * pop; if (push(beam, nb, _m.compose(_p.set(pk.p.x, pk.p.y - 0.5, pk.p.z), _q.setFromAxisAngle(G.UP, Math.atan2(cp.x - pk.p.x, cp.z - pk.p.z)), _s.set(w, h, 1)), hc)) nb++; }
       const a = look(pk.item), cls = it.b.c; let yaw = ht * 0.8;
       if (pk.fo > 0.01) { let d = Math.atan2(cp.x - pk.p.x, cp.z - pk.p.z) + PI / 2 - yaw; d -= Math.round(d / TAU) * TAU; yaw += d * pk.fo * pk.fo; } // the one you can take shows its side
       yq.setFromAxisAngle(G.UP, yaw); _q2.setFromAxisAngle(RIGHT, air && pk.tum ? pk.age * pk.tum : (cls === 'm' ? -0.75 : cls === 'g' ? -0.16 : 0) + sw(ht * 1.3) * 0.05); yq.multiply(_q2);
-      const s = a.s * pop * (1 + pk.fo * 0.14); base.compose(_p.set(pk.p.x, y, pk.p.z), yq, _s.setScalar(s)); base.multiply(_m.makeTranslation(-a.ctr.x, -a.ctr.y, -a.ctr.z));
+      const s = a.s * pop * (1 + pk.fo * 0.14) * (pk.shop ? 0.75 : 1); base.compose(_p.set(pk.p.x, y, pk.p.z), yq, _s.setScalar(s)); base.multiply(_m.makeTranslation(-a.ctr.x, -a.ctr.y, -a.ctr.z));
       IDLE.t = ht; IDLE.sp = ht * 0.02; IDLE.h = pk.fo * 0.35; IDLE.sx = sw(ht * 1.3) * 0.12; IDLE.sz = sw(ht) * 0.1;
       draw(a, base, dist < far * 0.55 ? sc.copy(RC[rar]).multiplyScalar(GLOW[rar] * pulse * (0.5 + pk.fo * 0.35)) : null, IDLE, dist * det / s);
       if (d2 < 260 && alive(it, a) && Math.random() < dt * (G.quality > 0 ? 7 : 3)) aura(a.el, pf.set(a.ctr.x, a.ctr.y, G.lerp(a.z0, a.z1, Math.random())).applyMatrix4(base), it.col);

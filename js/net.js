@@ -6,10 +6,10 @@
   const V = THREE.Vector3;
   const newId = () => { let s = 'wcp-'; for (let i = 0; i < 16; i++) s += 'abcdefghijklmnopqrstuvwxyz0123456789'[Math.floor(Math.random() * 36)]; return s; };
   // mode: solo = playing alone by choice, seek = looking for the city (the game keeps running), client, host
-  const N = G.net = { mode: 'solo', me: null, door: null, conns: new Map(), hostConn: null, myId: newId(), info: new Map(), sendT: 0, city: 1, prefix: 'wcend-v2-city-', max: 16 };
+  const N = G.net = { mode: 'solo', me: null, door: null, conns: new Map(), hostConn: null, myId: newId(), info: new Map(), sendT: 0, city: 1, prefix: 'wcend-v3-city-', max: 16 };
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const box = new Map(); // host: newest state of every player, sent on in one bundle
-  const FROM_HOST = new Set(['join', 'leave', 'chaos', 'wx', 'sts', 'welcome', 'full']);
+  const FROM_HOST = new Set(['join', 'leave', 'chaos', 'wx', 'sts', 'welcome', 'full', 'hs', 'hn']);
   let seeking = false, lastRx = 0, lastTx = 0, hiddenAt = 0, meErr = null, redoor = 0;
   N.isAuthority = () => N.mode !== 'client';
   N.online = () => N.mode !== 'solo';
@@ -56,7 +56,7 @@
       const t = Date.now(), iv = setInterval(() => { if (p.open || p.destroyed || Date.now() - t > 8000) { clearInterval(iv); res(p.open ? p : null); } }, 50);
     });
   }
-  function rename() { const p = G.player, old = N.myId; N.myId = newId(); if (p && p.id === old) { G.chars.byId.delete(old); p.id = N.myId; G.chars.byId.set(p.id, p); } }
+  function rename() { const p = G.player, old = N.myId; N.myId = newId(); if (p && p.id === old) { G.chars.byId.delete(old); p.id = N.myId; G.chars.byId.set(p.id, p); G.home.renamed(old, p.id); } }
   async function call(n) {
     const p = await me(); if (!p) return 'offline';
     return new Promise(res => {
@@ -128,7 +128,7 @@
     const players = [{ id: N.myId, ...N.myInfo() }];
     for (const [id, inf] of N.info) players.push({ id, ...inf });
     players.push(...G.bots.infos());
-    return { t: 'welcome', host: N.myId, seed: G.world.seed, bd: G.world.buildings.filter(b => !b.alive).map(b => b.id), bw: G.world.buildings.filter(b => b.alive && (b.lost || b.panels.some(p => p.off))).map(b => [b.id, b.lost, b.panels.filter(p => p.off).map(p => p.id)]), players, timer: G.chaos.timer, ch: G.chaos.active.map(e => ({ i: e.idx, s: e.seed, t: e.t })), tod: G.tod, wx: G.life.wx };
+    return { t: 'welcome', host: N.myId, seed: G.world.seed, bd: G.world.buildings.filter(b => !b.alive).map(b => b.id), bw: G.world.buildings.filter(b => b.alive && (b.lost || b.panels.some(p => p.off))).map(b => [b.id, b.lost, b.panels.filter(p => p.off).map(p => p.id)]), players, timer: G.chaos.timer, ch: G.chaos.active.map(e => ({ i: e.idx, s: e.seed, t: e.t })), hm: G.home.list(), tod: G.tod, wx: G.life.wx };
   }
   N.send = function (msg) {
     if (N.mode !== 'host' && N.mode !== 'client') return;
@@ -173,7 +173,7 @@
     const ch = Array.isArray(w.ch) ? w.ch.slice(0, 8) : [];
     if (ch.map(e => e.s).join() !== G.chaos.active.map(e => e.seed).join()) { G.chaos.reset(); for (const e of ch) G.chaos.trigger(e.i | 0, e.s | 0, Math.max(0.01, +e.t || 0)); }
     G.chaos.timer = G.clamp(+w.timer || 0, 0, G.chaos.period);
-    N.send({ t: 'hi', ...N.myInfo() });
+    N.send({ t: 'hi', ...N.myInfo() }); G.home.sync(w.hm);
   };
 
   // ---------- messages ----------
@@ -222,6 +222,11 @@
       case 'chat': if (typeof m.m === 'string') { const n = N.info.get(m.f); G.ui.chat((n ? n.name : 'Player') + (n && n.bot ? ' [BOT]' : ''), m.m.slice(0, 160), src ? '#' + src.col[1].getHexString() : '#ccc'); G.sfx('chat', null, 0.6); if (N.mode === 'host') G.bots.hear(src, m.m); } break;
       case 'gift': if (m.to === N.myId && G.items.ITEMS[m.i]) G.game.gift(m.i); break; // a bot dropped something for me
       case 'use': if (src && vec(m.o, 3, 3000) && vec(m.d, 3, 3000)) G.items.remoteUse(src, m); break;
+      case 'hq': if (N.mode === 'host' && m.to === N.myId) G.home.serve(m.f, m); break; // somebody wants to do something with a house
+      case 'hs': if (N.mode === 'client') G.home.recv(m); break;
+      case 'hn': if (N.mode === 'client' && m.to === N.myId) G.home.note(m); break;
+      case 'dr': if (vec(m.p, 3, 3000)) G.home.dropped(m); break; // items and money somebody dropped, and who took them
+      case 'dt': G.home.gone(m.n); break;
       case 'wx': if (N.mode === 'client') G.life.setWeather(m.k); break;
       case 'cx': if (vec(m.p, 3, 3000)) { if (src) { src.carNet = null; if (src.net) src.net.v = null; } if (m.pid >= 0) for (const o of G.phys.bodies) if (o.kind === 'car' && o.pid === m.pid && !o.pilot) o.dead = true; const b = G.phys.addCar(new V(+m.p[0] || 0, Math.max(0.75, +m.p[1] || 0), +m.p[2] || 0), +m.y || 0, m.c | 0); G.phys.pid--; b.pid = typeof m.pid === 'number' ? m.pid : -1; b.ty = m.ty ? 1 : 0; b.liv = m.lv | 0; b.sleep = 0; if (m.bu) { b.burnt = true; b.hp = 1e9; } else b.hp = G.clamp(+m.hp || 160, 1, 160); } break;
       case 'c4': if (src) G.items.detonateC4(src); break;
@@ -233,8 +238,9 @@
       case 'bd': { const b = G.world.buildings[m.b | 0]; if (b && b.alive) G.world.destroyBuilding(b, null, true); break; }
       case 'bp': { const b = G.world.buildings[m.b | 0], q = b && b.panels[m.p | 0]; if (q) G.world.breakPanel(b, q, null, true); break; }
       case 'bs': { const b = G.world.buildings[m.b | 0]; if (b) G.world.loseStoreys(b, m.n | 0, true); break; }
+      case 'dm': G.survive.condemn(G.world.buildings[m.b | 0], G.clamp(+m.s || 4, 1, 8), true); break;
       case 'br': G.world.restoreBuilding(G.world.buildings[m.b | 0], true); break;
-      case 'kill': { G.ui.feed((N.nameOf(m.k) || 'The city') + ' wrecked ' + (N.nameOf(m.f) || 'Someone')); if (m.k === N.myId) G.game.addScore(5); const b = N.mode === 'host' && G.bots.get(m.k); if (b && src) G.bots.gloat(b, src); break; }
+      case 'kill': { G.ui.feed((N.nameOf(m.k) || 'The city') + ' wrecked ' + (N.nameOf(m.f) || 'Someone')); if (m.k === N.myId) { G.game.addScore(5); G.home.killed(N.nameOf(m.f) || 'someone'); } const b = N.mode === 'host' && G.bots.get(m.k); if (b && src) G.bots.gloat(b, src); break; }
     }
   }
 

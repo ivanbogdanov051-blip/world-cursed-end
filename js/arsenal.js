@@ -9,14 +9,7 @@
   // the shared pieces come from models.js, which also lists the other shapes and the moving parts.
   // types: b box, c tube along z, v upright tube, s ball, k cone (tip +z), d pyramid (tip +z), r ring (hole along z), g gem
   // colours: A main, B second, C trim, a effect colour, e glowing effect colour, or one of the fixed ones in items.js
-  const b = (sx, sy, sz, x, y, z, c, rx, ry, rz) => ['b', sx, sy, sz, x, y, z, c, rx, ry, rz];
-  const c = (r, l, x, y, z, c, rx, ry, rz) => ['c', r, r, l, x, y, z, c, rx, ry, rz];
-  const v = (r, l, x, y, z, c, rx, ry, rz) => ['v', r, l, r, x, y, z, c, rx, ry, rz];
-  const s = (sx, sy, sz, x, y, z, c, rx, ry, rz) => ['s', sx, sy, sz, x, y, z, c, rx, ry, rz];
-  const k = (r, l, x, y, z, c, rx, ry, rz) => ['k', r, r, l, x, y, z, c, rx, ry, rz];
-  const d = (sx, sy, sz, x, y, z, c, rx, ry, rz) => ['d', sx, sy, sz, x, y, z, c, rx, ry, rz];
-  const r = (rd, t, x, y, z, c, rx, ry, rz) => ['r', rd, rd, t, x, y, z, c, rx, ry, rz];
-  const g = (sz, x, y, z, c, rx, ry, rz) => ['g', sz, sz, sz, x, y, z, c, rx, ry, rz];
+  const { b, c, v, s, k, d, r, g } = It.mk;
   const join = (a, ...more) => { a = a.slice(); for (const q of more) typeof q[0] === 'string' ? a.push(q) : a.push(...q); return a; }; // parts and lists of parts into one list
   const K = It.mk, { l, j, a, moving } = K, HP = Math.PI / 2;
   const grip = z => [...K.grip(z == null ? 0.01 : z, 0.02, 'B', 'C'), ...K.trigger((z == null ? 0.01 : z) + 0.055, 0.0, 'C')];
@@ -42,7 +35,7 @@
     { n: 'Longbow', c: 'g', d: 'Long range, heavy arrows, no noise.', proj: 'arrow', dmg: 88, rate: 1.2, ps: 95, ammo: 12, kb: 8, len: 0.4, snd: 'swing', zoom: 1, sh: R => { const w = 0.4 + R() * 0.1; return [v(0.024, 0.2, 0, 0, 0.05, 'B'), v(0.017, w, 0, 0.1 + w * 0.46, 0, 'A', -0.32), v(0.017, w, 0, -0.1 - w * 0.46, 0, 'A', 0.32), b(0.005, w * 1.9 + 0.2, 0.005, 0, 0, -0.08, 'wh'), g(0.03, 0, 0.12 + w * 0.95, -0.06, 'C'), g(0.03, 0, -0.12 - w * 0.95, -0.06, 'C')].concat(arrow.map(p => { p = p.slice(); p[6] += 0.18; return p; })); } },
     { n: 'Blunderbuss', c: 'g', d: 'Fourteen pellets and a cloud of smoke.', dmg: 10, rate: 0.9, spr: 0.16, pel: 14, rng: 32, kb: 5, ammo: 4, snd: 'heavy', len: 0.75, sh: R => [b(0.07, 0.1, 0.35, 0, 0.04, 0.12, 'A'), c(0.04, 0.4, 0, 0.07, 0.42, 'C'), ['k', 0.13, 0.13, 0.3, 0, 0.07, 0.66, 'C', Math.PI], c(0.1, 0.01, 0, 0.07, 0.812, 'x'), stock(0.3), grip(), b(0.02, 0.07, 0.03, 0, 0.12, 0.0, 'B', -0.5)] },
     { n: 'Disc Launcher', c: 'g', d: 'Razor discs that bounce off walls and cut through people.', proj: 'disc', dmg: 34, rate: 2, ps: 42, ammo: 10, kb: 5, len: 0.6, snd: 'swing', sh: R => [b(0.09, 0.1, 0.4, 0, 0.02, 0.18, 'A'), ...moving(['spiny', 0, 0.34, 2, 30], [v(0.14, 0.022, 0, 0.1, 0.34, 'C'), v(0.1, 0.03, 0, 0.1, 0.34, 'e'), ...[0, 1, 2, 3, 4, 5, 6, 7].map(i => d(0.05, 0.016, 0.05, Math.sin(i * 0.785) * 0.15, 0.1, 0.34 + Math.cos(i * 0.785) * 0.15, 'm', 0, i * 0.785 + 0.5)), v(0.02, 0.05, 0, 0.1, 0.34, 'm')]), b(0.3, 0.03, 0.06, 0, 0.06, 0.5, 'B'), grip(), stock(0.16)] },
-    { n: 'Ice Cannon', c: 'g', d: 'Frozen spikes that burst into frost.', proj: 'icicle', dmg: 46, rate: 1.4, ps: 48, ammo: 8, kb: 5, len: 0.8, snd: 'laser', t: 1, sh: R => join(body(0.75, 0.15, 0.06), d(0.05, 0.05, 0.22, 0, 0.18, 0.4, 'e', -0.7), d(0.04, 0.04, 0.18, 0.07, 0.14, 0.3, 'e', -0.6, 0.6), d(0.04, 0.04, 0.18, -0.07, 0.14, 0.3, 'e', -0.6, -0.6), k(0.06, 0.1, 0, 0.07, 0.95, 'e')) },
+    { n: 'Ice Cannon', c: 'g', d: 'Frozen spikes that burst into frost.', proj: 'icicle', dmg: 46, rate: 1.4, ps: 48, ammo: 8, kb: 5, len: 0.8, snd: 'laser', t: 1, sh: R => join(body(0.75, 0.15, 0.06), d(0.05, 0.05, 0.22, 0, 0.18, 0.4, 'e', -0.7), d(0.04, 0.04, 0.18, 0.07, 0.14, 0.3, 'e', -0.6, 0.6), d(0.04, 0.04, 0.18, -0.07, 0.14, 0.3, 'e', -0.6, -0.6), k(0.06, 0.1, 0, 0.07, 0.78, 'e')) },
     { n: 'Bubble Blaster', c: 'g', d: 'Bubbles that carry people off into the sky.', proj: 'bubble', dmg: 9, rate: 6, auto: 1, ps: 13, spr: 0.07, ammo: 40, len: 0.5, snd: 'pop', sh: R => [b(0.08, 0.12, 0.28, 0, 0.05, 0.12, 'A'), r(0.09, 0.2, 0, 0.07, 0.36, 'C'), c(0.02, 0.1, 0, 0.07, 0.3, 'B'), s(0.075, 0.1, 0.075, 0, 0.19, 0.08, 'gl:7'), s(0.06, 0.07, 0.06, 0, 0.175, 0.08, 'e', 0, 0, 0, ['slosh']), v(0.03, 0.02, 0, 0.29, 0.08, 'C'), ...[0, 1, 2].map(i => s(0.012, 0.012, 0.012, (i - 1) * 0.025, 0.15, 0.08, 'wh:7', 0, 0, 0, ['rise', i / 3, 0.09])), s(0.05, 0.05, 0.05, 0, 0.07, 0.37, 'e:7', 0, 0, 0, ['throb', 0.3]), grip()] },
     { n: 'Cannonball Gun', c: 'g', d: 'Real iron balls. Walls are optional.', proj: 'ball', dmg: 78, rate: 0.8, ps: 34, ammo: 5, r: 3, kb: 24, snd: 'heavy', len: 0.95, t: 1, sh: R => [c(0.11, 0.85, 0, 0.1, 0.35, 'A'), r(0.12, 0.25, 0, 0.1, 0.75, 'C'), r(0.115, 0.25, 0, 0.1, 0.35, 'C'), r(0.115, 0.25, 0, 0.1, 0.02, 'C'), s(0.1, 0.1, 0.07, 0, 0.1, -0.08, 'A'), c(0.085, 0.012, 0, 0.1, 0.778, 'x'), grip(0.05), b(0.05, 0.12, 0.06, 0, -0.04, 0.35, 'B')] },
     { n: 'Firework Launcher', c: 'g', d: 'Celebrate. Directly at someone.', proj: 'firework', dmg: 55, rate: 1.8, ps: 32, ammo: 8, r: 4, kb: 7, snd: 'whoosh', len: 0.8, sh: R => { const o = [b(0.12, 0.12, 0.1, 0, 0.08, 0.06, 'A'), grip(), b(0.05, 0.05, 0.3, 0, 0.0, 0.2, 'B'), ...[0.2, 0.5].map(z => c(0.082, 0.02, 0, 0.085, z, 'C', 0, 0, 0, ['drum', 0, 0.085, 4]))]; for (let i = 0; i < 4; i++) { const x = i % 2 ? 0.045 : -0.045, y = i < 2 ? 0.045 : 0.125; o.push(...moving(['drum', 0, 0.085, 4], [c(0.04, 0.5, x, y, 0.4, i % 3 ? 'C' : 'A'), r(0.04, 0.2, x, y, 0.63, 'B'), k(0.036, 0.09, x, y, 0.69, 'e')])); } return o; } },
@@ -50,7 +43,7 @@
     { n: 'Snowball Gun', c: 'g', d: 'Slows people down, one snowball at a time.', proj: 'snowball', dmg: 14, rate: 6, auto: 1, ps: 38, spr: 0.03, ammo: 30, kb: 5, len: 0.6, snd: 'pop', sh: R => join(body(0.55, 0.13, 0.055), s(0.1, 0.1, 0.1, 0, 0.2, 0.14, 'wh'), s(0.07, 0.07, 0.07, 0.04, 0.27, 0.2, 'wh')) },
     { n: 'Star Thrower', c: 'g', d: 'Glowing stars that hop from wall to wall.', proj: 'star', dmg: 24, rate: 4, auto: 1, ps: 36, spr: 0.02, ammo: 24, len: 0.6, snd: 'zap', sh: R => { const o = [b(0.06, 0.1, 0.36, 0, 0.04, 0.16, 'A'), grip(), g(0.06, 0, 0.07, 0.5, 'e', 0, 0, 0, ['spin', 0, 0.07, 2, 20])], n = 5 + Math.floor(R() * 2); for (let i = 0; i < n; i++) { const a = i / n * TAU; o.push(d(0.05, 0.03, 0.14, Math.sin(a) * 0.1, 0.07 + Math.cos(a) * 0.1, 0.45, 'C', -Math.PI / 2 + a, 0, 0)); o[o.length - 1][8] = -Math.PI / 2; o[o.length - 1][10] = -a; o[o.length - 1][11] = ['spin', 0, 0.07, 0.8, 14]; } return o; } },
     { n: 'Sonic Gun', c: 'g', d: 'A wall of sound that flattens whatever is in front.', gf: 'sonic', dmg: 26, rate: 1.4, kb: 17, rng: 17, ammo: 10, len: 0.6, snd: 'alarm', sh: R => [b(0.08, 0.12, 0.3, 0, 0.05, 0.12, 'A'), ['k', 0.18, 0.18, 0.22, 0, 0.07, 0.4, 'C', Math.PI], r(0.17, 0.2, 0, 0.07, 0.5, 'B'), r(0.11, 0.2, 0, 0.07, 0.46, 'e', 0, 0, 0, ['chase', 0.3]), r(0.06, 0.2, 0, 0.07, 0.44, 'e', 0, 0, 0, ['chase', 0]), s(0.04, 0.04, 0.04, 0, 0.07, 0.42, 'C', 0, 0, 0, ['buzz']), v(0.03, 0.04, 0, 0.12, 0.06, 'C'), ...[0, 1, 2].map(i => b(0.084, 0.008, 0.03, 0, 0.03 + i * 0.02, 0.1, 'x')), grip()] },
-    { n: 'Sun Beam', c: 'g', d: 'A steady ray as bright as noon.', dmg: 9, rate: 18, auto: 1, beam: 1, rng: 90, ammo: 120, snd: 'laser', len: 0.8, t: 1, sh: R => join(body(0.75, 0.12, 0.03), s(0.075, 0.075, 0.075, 0, 0.2, 0.28, 'e', 0, 0, 0, ['throb', 0.12]), r(0.11, 0.12, 0, 0.2, 0.28, 'C', 0, 0.6, 0, ['spiny', 0, 0.28, 1.4, 9]), r(0.07, 0.15, 0, 0.07, 0.95, 'C'), s(0.035, 0.035, 0.035, 0, 0.07, 0.97, 'e')) },
+    { n: 'Sun Beam', c: 'g', d: 'A steady ray as bright as noon.', dmg: 9, rate: 18, auto: 1, beam: 1, rng: 90, ammo: 120, snd: 'laser', len: 0.8, t: 1, sh: R => join(body(0.75, 0.12, 0.03), s(0.075, 0.075, 0.075, 0, 0.2, 0.28, 'e', 0, 0, 0, ['throb', 0.12]), r(0.11, 0.12, 0, 0.2, 0.28, 'C', 0, 0.6, 0, ['spiny', 0, 0.28, 1.4, 9]), r(0.05, 0.15, 0, 0.07, 0.74, 'C'), s(0.032, 0.032, 0.032, 0, 0.07, 0.75, 'e')) },
     { n: 'Twin Blasters', c: 'g', d: 'Two barrels are better than one.', dmg: 15, rate: 7, auto: 1, pel: 2, twin: 1, beam: 1, spr: 0.014, ammo: 36, snd: 'laser', len: 0.55, sh: R => { const o = [b(0.22, 0.05, 0.12, 0, 0.05, 0.1, 'B'), grip()]; for (const q of [1, -1]) o.push(b(0.07, 0.1, 0.3, q * 0.1, 0.07, 0.2, 'A'), c(0.022, 0.26, q * 0.1, 0.08, 0.46, 'B'), b(0.02, 0.02, 0.26, q * 0.142, 0.08, 0.22, 'e'), r(0.028, 0.3, q * 0.1, 0.08, 0.58, 'C')); return o; } },
     { n: 'Acid Sprayer', c: 'g', d: 'A garden sprayer with a horrible filling.', proj: 'acid', dmg: 5, rate: 18, auto: 1, ps: 17, spr: 0.05, ammo: 150, len: 0.7, snd: 'flame', sh: R => [c(0.03, 0.6, 0, 0.06, 0.4, 'B'), b(0.07, 0.1, 0.25, 0, 0.04, 0.1, 'A'), v(0.09, 0.26, 0, 0.2, 0.02, 'e:7'), ...[0, 1, 2].map(i => s(0.012, 0.012, 0.012, (i - 1) * 0.03, 0.12, 0.108, 'wh:7', 0, 0, 0, ['rise', i / 3, 0.16])), v(0.094, 0.05, 0, 0.33, 0.02, 'C'), v(0.094, 0.05, 0, 0.09, 0.02, 'C'), ['k', 0.06, 0.06, 0.1, 0, 0.06, 0.72, 'C', Math.PI], grip()] },
     { n: 'Potato Gun', c: 'g', d: 'Surprisingly painful vegetables.', proj: 'potato', dmg: 40, rate: 1.7, ps: 46, ammo: 8, kb: 15, len: 0.85, snd: 'pop', sh: R => [c(0.06, 0.75, 0, 0.08, 0.4, 'A'), c(0.09, 0.28, 0, 0.08, -0.02, 'B'), r(0.07, 0.3, 0, 0.08, 0.76, 'C'), s(0.05, 0.045, 0.07, 0, 0.08, 0.8, 'w'), r(0.092, 0.25, 0, 0.08, 0.1, 'C'), grip(0.12)] },
@@ -118,10 +111,12 @@
 
   // ---------- decorations: they follow the size of the item they sit on ----------
   function bounds(sh) { const q = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9]; for (const p of sh) for (let i = 0; i < 3; i++) { const e = (p[0] === 'r' || p[0] === 'a') && i === 2 ? p[1] * p[3] / 2 : p[0] === 'b' || p[0] === 'd' || p[0] === 'l' || p[0] === 'j' ? p[1 + i] / 2 : (p[0] === 'c' || p[0] === 'k' || p[0] === 't' || p[0] === 'o') && i === 2 || p[0] === 'v' && i === 1 ? p[1 + i] / 2 : p[1 + i]; q[i * 2] = Math.min(q[i * 2], p[4 + i] - e); q[i * 2 + 1] = Math.max(q[i * 2 + 1], p[4 + i] + e); } return q; }
+  const DECO = {}; // more decorations, from arsenal2.js
   function decorate(x, sh, R, cls) {
     const q = bounds(sh), L = q[5] - q[4], z0 = q[4], top = cls === 'g' ? 0.13 : q[3], rnd = (a, z) => a + (z - a) * R(), n = 2 + Math.floor(R() * 3), o = [];
     const at = f => z0 + L * f, sz = G.clamp(L * 0.16, 0.05, 0.13), side = cls === 'g' ? 0.05 : Math.max(0.03, Math.min(0.09, q[1] * 0.8)), ty = cls === 'm' ? 0.035 : top;
     const spikes = (m, col, big) => { for (let i = 0; i < m; i++) o.push(d(sz * 0.4, sz * 0.4, sz * rnd(0.9, 1.5) * (big || 1), 0, ty + sz * 0.2, at(0.15 + 0.5 * (i + 0.5) / m), col, -rnd(0.9, 1.5))); };
+    if (DECO[x]) { DECO[x]({ o, n, L, z0, at, sz, side, ty, rnd, R, cls, cy: cls === 'm' ? 0 : 0.06 }); return o; }
     switch (x) {
       case 'patch': for (let i = 0; i < n; i++) o.push(b(sz * rnd(0.5, 0.9), sz * 0.16, sz * rnd(0.5, 1), rnd(-0.02, 0.02), ty, at(rnd(0.15, 0.7)), i % 2 ? 'C' : 'B', 0, rnd(-0.6, 0.6))); o.push(r(sz * 0.4, 0.3, 0, 0.03, at(rnd(0.3, 0.6)), 'm')); break;
       case 'ball': for (let i = 0; i < n; i++) o.push(s(sz * 0.3, sz * 0.3, sz * 0.3, 0, ty + sz * 0.2, at(0.2 + i * 0.16), ['C', 'a', 'B', 'A'][i % 4])); o.push(b(side * 2.1, sz * 0.22, sz * 0.22, 0, 0.04, at(rnd(0.25, 0.5)), 'C')); break;
@@ -149,7 +144,7 @@
 
   // ---------- make the items ----------
   const first = It.ITEMS.length, hex = new C3();
-  T.forEach((t, ti) => {
+  const arm = (BASES, T, bo) => T.forEach(t => {
     const m = { n: t.n, k: 'uniq', col: t.col, t: t.t, d: t.d }; It.MODS.push(m); const mi = It.MODS.length - 1;
     BASES.forEach((bs, bi) => {
       const id = It.ITEMS.length, R = G.mulberry(id * 6271 + 101), vr = 0.88 + R() * 0.34, gun = bs.c === 'g';
@@ -164,11 +159,12 @@
       let sh = join([], ...bs.sh(R)); if (gun || bs.c === 'x') detail(sh); sh = sh.concat(decorate(t.x, sh, R, bs.c)).map(p => { p = p.slice(); if (p[11]) p[11] = K.scaleMove(p[11], wid * big, len * big); const flat = !p[8] && !p[9]; p[1] *= wid * big; p[2] *= wid * big; p[3] *= (flat ? len : wid) * big; p[4] *= wid * big; p[5] *= wid * big; p[6] *= len * big; return p; });
       // a slightly different shade for every single item
       const pal = { A: hex.setHex(t.p[0]).offsetHSL((R() - 0.5) * 0.05, (R() - 0.5) * 0.12, (R() - 0.5) * 0.1).getHex(), B: hex.setHex(t.p[1]).offsetHSL((R() - 0.5) * 0.05, 0, (R() - 0.5) * 0.08).getHex(), C: hex.setHex(t.p[2]).offsetHSL((R() - 0.5) * 0.06, 0, (R() - 0.5) * 0.08).getHex() };
-      const it = { id, b: bs, m, bi: 50 + bi, mi, name: t.n + ' ' + bs.n, dmg: (bs.dmg || 0) * vr * t.pw * (trait === 'split' ? 0.6 : 1), rate: (bs.rate || 1) * t.sp, kb: (bs.kb || 0) * (0.9 + R() * 0.3), ammo: bs.ammo ? Math.max(1, Math.round(bs.ammo * (0.85 + R() * 0.5 + t.t * 0.06))) : 0, rar, v: vr, extra, trait, pal, sh, col: new C3(t.col) };
+      const it = { id, b: bs, m, bi: bo + bi, mi, name: t.n + ' ' + bs.n, dmg: (bs.dmg || 0) * vr * t.pw * (trait === 'split' ? 0.6 : 1), rate: (bs.rate || 1) * t.sp, kb: (bs.kb || 0) * (0.9 + R() * 0.3), ammo: bs.ammo ? Math.max(1, Math.round(bs.ammo * (0.85 + R() * 0.5 + t.t * 0.06))) : 0, rar, v: vr, extra, trait, pal, sh, col: new C3(t.col) };
       It.ITEMS.push(it); X.BYR[rar].push(id);
     });
+    It.count = It.ITEMS.length;
   });
-  It.count = It.ITEMS.length; It.arsenal = { first, BASES, T };
+  arm(BASES, T, 50); It.arsenal = { first, BASES, T };
 
   // ---------- helpers ----------
   // everyone close by whose moves are decided on this computer, except the owner
@@ -193,7 +189,8 @@
   for (const t of ['frag', 'molotov', 'sticky', 'cluster', 'banana', 'flash', 'c4']) { PDEF[t].look = 'item'; PDEF[t].spin = 2; }
 
   const PX = It.PX, PD = It.PD, PU = It.PU;
-  const stab = (pj, p, nrm, hc, t, dir) => { // hits like a bolt: hurts people, sticks in walls
+  X.kit = { join, grip, body, stock, hilt, pole, DECO, arm, once, home, own, mod };
+  const stab = X.kit.stab = (pj, p, nrm, hc, t, dir) => { // hits like a bolt: hurts people, sticks in walls
     if (t) { hitChar(pj.owner, pj.it, t, p, dir, hc.i); return true; }
     hitWorld(pj.owner, pj.it, p, X.rc.col, dir); if (pj.bounces > 0) return false;
     pj.stuck = 'world'; pj.life = Math.min(pj.life, 4); return 'keep';

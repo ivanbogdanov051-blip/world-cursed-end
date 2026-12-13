@@ -30,7 +30,7 @@ window.G = window.G || {};
     m.shake = 0; m.god = false; m.fly = 0; m.fireRate = 1; m.playerScale = 1; m.bigHeads = 1;
     m.css = ''; m.camRoll = 0; m.drunk = 0; m.acid = 0; m.poison = 0; m.cold = 0; m.heal = 0;
     m.enemyDance = false; m.enemyFreeze = false; m.rain = 0; m.snow = 0; m.rainCol = 0x9fb6c8; m.disco = 0;
-    m.cloud = 0; m.breeze = 0.2; m.tint = null; m.tintA = 0; m.infAmmo = false;
+    m.cloud = 0; m.breeze = 0.2; m.tint = null; m.tintA = 0; m.infAmmo = false; m.glide = false;
     return m;
   };
   G.resetMods();

@@ -19,34 +19,38 @@
 
   function buildWorld(seed) {
     G.bots.reset(); G.chaos.reset(); G.items.clear(); G.chars.clear(); G.phys.clear(); G.life.clear();
-    G.world.build(seed);
+    G.world.build(seed); G.home.onBuild();
     const rng = G.mulberry(seed + 7);
     for (let i = 0; i < (G.quality > 0 ? 20 : 8); i++) G.chars.spawn('civilian', G.world.randomStreet(rng));
     G.phys.seedTraffic();
   }
 
-  function boot() {
-    G.initRenderer(); G.initInput();
-    G.world.initMats(); G.phys.init(); G.fx.init(); G.chars.initRender(); G.items.initRender(); G.ui.init(); G.life.init();
-    if (Gm._seen) for (const i of Gm._seen) G.chaos.seen.add(i);
-    buildWorld((Math.random() * 1e9) | 0);
-    addEventListener('keydown', onKey);
-    requestAnimationFrame(loop);
+  // lets the browser draw the loading screen; the timer is for tabs in the background, which get no frames
+  const paint = () => new Promise(r => { let d = 0; const f = () => { if (!d) { d = 1; r(); } }; requestAnimationFrame(() => setTimeout(f, 0)); setTimeout(f, 120); });
+  async function boot() {
+    const step = async (k, text, fn) => { LOAD.set(k, text); await paint(); fn(); };
+    await step(0.48, 'Starting the engine', () => { G.initRenderer(); G.initInput(); });
+    await step(0.55, 'Mixing concrete and brick', () => { G.world.initMats(); G.phys.init(); });
+    await step(0.64, 'Teaching zombies to walk', () => { G.fx.init(); G.chars.initRender(); });
+    await step(0.7, 'Forging ' + G.items.count + ' items', () => { G.items.initRender(); G.ui.init(); G.life.init(); if (Gm._seen) for (const i of Gm._seen) G.chaos.seen.add(i); });
+    await step(0.8, 'Building the city', () => buildWorld((Math.random() * 1e9) | 0));
+    await step(0.92, 'Turning on the lights', () => { addEventListener('keydown', onKey); last = performance.now(); loop(last); }); // the first picture takes longest
+    LOAD.set(1, 'Ready'); await paint(); LOAD.hide();
   }
 
   Gm.start = function (mode, name, col, code) {
     if (Gm.state !== 'menu' || Gm.starting) return;
     Gm.name = name; Gm.colors = [G.pick(SKINS), col, G.pick([0x2f3542, 0x3b3b3b, 0x4a3b2a, 0x1e2a3a, 0x5a5a5a]), G.pick([0x1c120c, 0x3b2414, 0x6a4a2a, 0xc9a15a, 0x111111])];
     if (mode === 'solo') { begin(); return; }
-    Gm.starting = true; G.ui.mstat('Finding the city…'); G.net.play();
+    Gm.starting = true; G.ui.mstat('Finding the city…'); LOAD.wait('Finding the city'); G.net.play();
   };
   // Called when we reach the shared city (w describes it), or with nothing to carry on in our own copy of it
   Gm.enterCity = function (w, offline) {
-    const playing = Gm.state === 'play'; Gm.starting = false;
+    const playing = Gm.state === 'play'; Gm.starting = false; LOAD.hide();
     if (w && w.seed !== G.world.seed) { // a different city: move there with everything we carry
-      const p = G.player, sc = Gm.score; G.net.info.clear(); G.player = null;
+      const p = G.player, sc = Gm.score, hs = p && G.home.pack(); G.net.info.clear(); G.player = null;
       buildWorld(w.seed | 0); begin(playing);
-      if (p) { G.player.inv = p.inv; G.player.sel = p.sel; Gm.score = sc; G.ui.death(false); G.ui.feed('Found the others. You are in their city now.'); }
+      if (p) { G.player.inv = p.inv; G.player.sel = p.sel; Gm.score = sc; G.home.unpack(hs); G.ui.death(false); G.ui.feed('Found the others. You are in their city now.'); }
     } else if (!playing) begin();
     if (w) G.net.applyWelcome(w);
     if (!playing) G.ui.feed(w ? 'You joined ' + (n => n + (n === 1 ? ' other player' : ' other players'))(w.players.filter(p => !p.bot).length) : offline ? 'No connection. Others appear as soon as you are online.' : 'Nobody else is here yet. Everyone who presses Play lands in this city.');
@@ -63,13 +67,14 @@
     G.ui.hideMenu(); if (moved) return;
     G.ui.chat('Tip', G.isMobile ? 'Left thumb moves, right thumb looks. Chaos hits every 30 seconds and stacks up.' : 'Click to aim with the mouse. Chaos hits every 30 seconds and stacks up. Press I for the item index.', '#ffd166');
     G.ui.chat('Tip', 'Players with a BOT tag read the chat. Try: team up, follow me, attack Rex, dance.', '#ffd166');
+    G.ui.chat('Tip', (G.isMobile ? 'Tap HOUSE' : 'Press M') + ' inside an empty building to make it your house. Sell loot at the old shop, the $ on the map. If you die, you drop everything.', '#ffd166');
     G.ui.chat('Tip', G.isMobile ? 'Tap USE next to any car to drive it, and VIEW for first person. Rockets, C4 and cars smash through walls.' : 'Press E next to any car to drive it and C for first person. Rockets, C4, the sledgehammer and cars smash through walls.', '#ffd166');
   }
   Gm.onDeath = function (src) {
-    Gm.deadT = 0;
+    Gm.deadT = 0; const lost = G.home.die(G.player);
     let who = 'the city';
     if (src) who = src.kind === 'remote' || src.kind === 'bot' ? src.name : src.name || ({ zombie: 'a zombie', runner: 'a sprinter', brute: 'a brute', ghost: 'a ghost', goblin: 'a goblin', titan: 'the Titan', robot: 'a robot', clone: 'your evil twin', ally: 'friendly fire', decoy: 'a decoy' }[src.type] || 'something');
-    G.ui.death(true, 'Wrecked by ' + who + '. Respawning…');
+    G.ui.death(true, 'Wrecked by ' + who + '.' + lost + ' Respawning…');
     if (G.net.online()) G.net.send({ t: 'kill', k: src && (src.kind === 'remote' || src.kind === 'bot') ? src.id : '' });
     if (src && (src.kind === 'remote' || src.kind === 'bot')) G.ui.feed(src.name + ' wrecked you');
     if (src && src.kind === 'bot') G.bots.gloat(src, G.player);
@@ -79,11 +84,11 @@
     if (p.car) G.phys.exitCar(p);
     p.dead = false; p.hp = p.maxHp; p.rag = false; p.heldBy = null; p.hold = null; p.blend = 0; p.act = null; p.emote = -1;
     for (const k in p.st) p.st[k] = 0;
-    G.items.moveChar(p, G.world.randomStreet()); p.pos.y = 0; p.vel.set(0, 0, 0);
+    const bed = G.home.spawn(); G.items.moveChar(p, bed || G.world.randomStreet()); p.pos.y = 0; p.vel.set(0, 0, 0);
     G.chars.setPoseNow(p);
-    p.spawnProt = 3;
+    p.spawnProt = 5;
     if (!p.inv.length) { G.items.give(p, G.items.byName('Pistol')); p.sel = 0; }
-    const c4 = G.items.byName('Remote C4'); if (p.inv.length < 6 && !p.inv.some(s => s.id === c4)) G.items.give(p, c4); // everyone can always wreck something
+    const c4 = G.items.byName('Remote C4'); if (p.inv.length < G.items.SLOTS && !p.inv.some(s => s.id === c4)) G.items.give(p, c4); // everyone can always wreck something
     G.ui.death(false);
     G.fx.sparkle(p.pts[1], 1, 0xffffff, 20);
   }
@@ -103,6 +108,7 @@
     if (c === 'KeyB') G.ui.toggle('pemote');
     if (c === 'KeyV') G.ui.toggle('pact');
     if (c === 'KeyC') Gm.toggleView();
+    if (c === 'KeyM') G.home.menu();
     if (c === 'KeyI' || c === 'Tab') G.ui.toggle('pcodex');
   }
 
@@ -170,21 +176,22 @@
     }
     if (!busy) {
       const pe = !document.getElementById('pemote').hidden;
-      for (let i = 1; i <= 9; i++) if (I.just('Digit' + i)) { if (pe) { Gm.emote(i - 1); G.ui.closePanels(); } else if (p.inv[i - 1]) p.sel = i - 1; }
+      for (let i = 1; i <= 10; i++) if (I.just('Digit' + i % 10)) { if (pe) { Gm.emote(i - 1); G.ui.closePanels(); } else if (p.inv[i - 1]) p.sel = i - 1; }
       if (I.wheel && p.inv.length) p.sel = (p.sel + Math.sign(I.wheel) + p.inv.length) % p.inv.length;
-      if (I.just('KeyQ') && cur) { G.world.tossPickup(cur.id, p.pts[6], p.yaw, 2.6); G.items.removeSlot(p, cur); }
+      if (I.just('KeyQ') && cur) { G.home.toss(p, cur, 3); G.items.removeSlot(p, cur); }
       if (I.just('KeyR') && cur && it.b.c === 'g' && it.ammo && cur.ammo < it.ammo && cur.rl <= 0) { cur.rl = 1.3; G.sfx('reload', null, 0.6); }
       if (I.just('KeyF')) Gm.doAct('kick');
       if (I.just('KeyG')) Gm.doAct('push');
       if (I.just('KeyH')) Gm.doAct('hold');
     }
     if (p.sel >= p.inv.length) p.sel = Math.max(0, p.inv.length - 1);
+    if (!busy && I.just('KeyE') && G.home.use()) I.pressed.delete('KeyE');
     Gm.nearPk = p.dead ? null : G.world.nearestPickup(_v.copy(p.pos).setY(p.pos.y + 0.6), 2.3 * Math.max(1, p.scale));
     Gm.nearCar = !p.dead && !p.rag && !p.climb && !Gm.nearPk ? G.phys.nearCar(p) : null;
     if (I.just('KeyE') && Gm.nearCar) { G.phys.enterCar(p, Gm.nearCar); Gm.lookT = 0; }
     else if (I.just('KeyE') && Gm.nearPk) {
-      const pk = Gm.nearPk; pk.act = false; G.look.grab(pk, p);
-      const slot = G.items.give(p, pk.item); p.sel = slot; Gm.discover(pk.item);
+      const pk = Gm.nearPk; pk.act = false; G.home.took(pk); G.look.grab(pk, p);
+      const am = pk.am, slot = G.items.give(p, pk.item); p.sel = slot; if (am != null && G.items.ITEMS[pk.item].ammo) p.inv[slot].ammo = Math.min(am, G.items.ITEMS[pk.item].ammo); Gm.discover(pk.item);
       const itp = G.items.ITEMS[pk.item];
       G.sfx('pick', null, 0.7); G.fx.sparkle(pk.p, 0.5, G.items.RAR[itp.rar].c, 10);
       G.ui.feed('Picked up ' + itp.name);
@@ -291,8 +298,8 @@
       G.items.update(sdt);
       G.phys.update(sdt);
       G.world.update(sdt);
-      G.chaos.update(dt);
-      G.bots.update(sdt);
+      G.chaos.update(dt); G.survive.update(sdt);
+      G.bots.update(sdt); G.home.update(sdt);
       G.net.update(dt);
     } else {
       G.chars.update(sdt); G.phys.update(sdt); G.world.update(sdt);
@@ -311,7 +318,6 @@
   }
 
   window.addEventListener('load', () => {
-    try { boot(); }
-    catch (e) { console.error(e); const s = document.getElementById('mstat'); if (s) s.textContent = 'Could not start: ' + e.message + '. Your browser may not support WebGL.'; }
+    boot().catch(e => { console.error(e); LOAD.fail('Could not start: ' + e.message + '. Your browser may not support WebGL.'); });
   });
 })(window.G);

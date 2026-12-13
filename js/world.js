@@ -600,7 +600,7 @@
   function dustAt(x, y, z, vx, vy, vz, s, life) { DUSTC.setRGB(0.5, 0.46, 0.41).multiplyScalar(0.55 + Math.random() * 0.45); G.fx.N.spawn(x, y, z, vx, vy, vz, DUSTC, s, life, -0.03, 1.2, s * 0.8, 0.6, 1); }
   // knock one wall panel out: chunks fly, the pane goes, rubble stays and the hole is really open
   W.breakPanel = function (b, pn, from, fromNet, quiet) {
-    if (!b.alive || pn.off) return; pn.off = true; pn.hp = 0; pn.c.dead = true; pn.part.mesh.setMatrixAt(pn.part.i, ZERO); pn.part.mesh.instanceMatrix.needsUpdate = true;
+    if (!b.alive || pn.off || b.shop) return; pn.off = true; pn.hp = 0; pn.c.dead = true; pn.part.mesh.setMatrixAt(pn.part.i, ZERO); pn.part.mesh.instanceMatrix.needsUpdate = true;
     if (pn.c.panes) for (const p of pn.c.panes.values()) W.shatter(p, null, true);
     const nx = pn.ax === 1 ? 1 : 0, nz = 1 - nx, out = Math.sign((pn.x - b.x) * nx + (pn.z - b.z) * nz) || 1, dir = from ? (Math.sign((pn.x - from.x) * nx + (pn.z - from.z) * nz) || -out) : -out;
     for (let i = 0; i < 3; i++) { const u = (Math.random() - 0.5) * pn.w, o = (Math.random() - 0.3) * 1.6 * dir, s = 0.25 + Math.random() * 0.5; rubbleAt(b, pn.x + nx * o + nz * u, pn.z + nz * o + nx * u, s * 1.5, 0.12 + Math.random() * 0.3, s, i ? b.color : 0x6d655c, false, Math.random() * 3); }
@@ -642,16 +642,18 @@
   }
   // every kind of damage to a building goes through here
   W.hurt = function (b, dmg, p, owner) {
-    if (!b.alive || b.fall || !(dmg > 0)) return; b.hp -= dmg; const me = owner && owner === G.player;
+    if (!b.alive || b.fall || b.shop || !(dmg > 0)) return; b.hp -= dmg * W.armor(b); const me = owner && owner === G.player;
     if (b.hp <= 0) { W.destroyBuilding(b, p); if (me) { G.game.addScore(10); G.ui.feed('You brought down a building'); } return; }
     const fl = Math.round((b.h0 - 4.2) / 3.6), want = Math.floor((1 - b.hp / b.maxHp) * fl * 0.75); if (want > b.lost) { W.loseStoreys(b, want); if (me) G.game.addScore(2); }
   };
   W.blastWalls = function (b, p, r, dmg) {
+    dmg *= W.armor(b);
     for (const q of b.panels) { if (q.off) continue; const hx = q.ax === 1 ? 0.2 : q.w / 2, hz = q.ax === 1 ? q.w / 2 : 0.2, d = Math.hypot(Math.max(0, Math.abs(p.x - q.x) - hx), Math.max(0, q.y0 - p.y, p.y - q.y1), Math.max(0, Math.abs(p.z - q.z) - hz)); if (d > r) continue; q.hp -= dmg * (1 - d / r); if (q.hp <= 0) W.breakPanel(b, q, p); if (!b.alive) return; }
   };
 
   W.destroyBuilding = function (b, src, fromNet) {
-    if (!b || !b.alive) return;
+    if (!b || !b.alive || b.shop) return;
+    if (!fromNet && b.hp > 0 && W.armor(b) < 1) { W.hurt(b, b.maxHp * 0.9, src && src.x !== undefined ? src : null); return; } // a reinforced house takes damage instead of coming down at once
     b.alive = false; b.hp = 0;
     for (const c of b.cols) c.dead = true;
     for (const p of b.panes) W.shatter(p, null, true);
@@ -713,6 +715,11 @@
       if (f.dir > 0) G.fx.shake(dt * 1.6 * G.clamp(1.3 - Math.hypot(b.x - G.camera.position.x, b.z - G.camera.position.z) / 70, 0, 1));
     }
   }
+  // how much of any damage gets through: the owner can pay for stronger walls (home.js)
+  W.armor = b => b.home ? 1 / (1 + 1.2 * b.home.up.w) : 1;
+  W.repair = function (b) {
+    if (!b.alive) { raise(b); flush(); return; } mend(b); for (const p of b.panes) { p.on = true; W.glass.setMatrixAt(p.i, p.m); } W.glass.instanceMatrix.needsUpdate = true; flush(); W.plain.instanceColor.needsUpdate = true;
+  };
   W.restoreBuilding = function (b, fromNet) { if (!b || b.alive) return; raise(b); flush(); if (!fromNet && G.net) G.net.send({ t: 'br', b: b.id }); };
   // the city slowly rebuilds itself where nobody is standing, so long games never run out of buildings
   let regT = 0;
@@ -722,13 +729,13 @@
     const far = (x, z, r) => ps.every(p => Math.hypot(p.pos.x - x, p.pos.z - z) > r);
     for (const p of W.props) if (!p.alive && Math.random() < 0.15 && far(p.x, p.z, 30)) { p.alive = true; p.col.dead = false; for (const q of p.parts) q.mesh.setMatrixAt(q.i, q.m); flush(); }
     if (G.net && !G.net.isAuthority()) return;
-    const dead = W.buildings.filter(b => !b.alive); if (dead.length < W.buildings.length * 0.12) return;
+    const dead = W.buildings.filter(b => !b.alive && !b.home); if (dead.length < W.buildings.length * 0.12) return;
     const b = dead[Math.floor(Math.random() * dead.length)]; if (far(b.x, b.z, 45)) W.restoreBuilding(b);
   };
   W.rebuildAll = function () {
     let any = false;
     for (const b of W.buildings) {
-      if (b.alive) { if (b.lost || b.rubble.length) { mend(b); for (const p of b.panes) { p.on = true; W.glass.setMatrixAt(p.i, p.m); } W.glass.instanceMatrix.needsUpdate = true; any = true; } b.hp = b.maxHp; continue; }
+      if (b.alive) { if (b.lost || b.rubble.length) { mend(b); for (const p of b.panes) { p.on = true; W.glass.setMatrixAt(p.i, p.m); } W.glass.instanceMatrix.needsUpdate = true; any = true; } if (!b.shop) b.hp = b.maxHp; continue; }
       any = true; raise(b);
     }
     for (const p of W.props) if (!p.alive) { any = true; p.alive = true; p.col.dead = false; for (const q of p.parts) q.mesh.setMatrixAt(q.i, q.m); }
@@ -738,6 +745,7 @@
     const mine = owner && owner.team === 'player' ? 1.9 : 1;
     if (dmg > 4) W.breakGlass(p.x, p.y, p.z, r * 1.5);
     if (p.y < 8 && dmg > 1) for (const q of W.props) if (q.alive && (q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z) < r * r * 0.6) W.breakProp(q, _p.set(q.x - p.x, 0, q.z - p.z).clone().multiplyScalar(2));
+    if (G.home) G.home.blast(p, r, dmg * mine, owner);
     for (const b of W.buildings) {
       if (!b.alive) continue;
       const dx = Math.max(Math.abs(p.x - b.x) - b.w / 2, 0), dz = Math.max(Math.abs(p.z - b.z) - b.d / 2, 0), dy = Math.max(p.y - b.h, 0);
@@ -757,7 +765,7 @@
   W.spawnPickup = function (item, pos, vy) {
     let pk = W.pickups.find(p => !p.act);
     if (!pk) { if (W.pickups.length >= 1500) return null; pk = { p: new V(), v: new V() }; W.pickups.push(pk); }
-    pk.item = item; pk.p.copy(pos); pk.vy = vy || 0; pk.act = true; pk.t = Math.random() * 6; pk.age = 0; pk.fo = 0; pk.tum = 0; pk.mag = null;
+    pk.item = item; pk.p.copy(pos); pk.vy = vy || 0; pk.act = true; pk.t = Math.random() * 6; pk.age = 0; pk.fo = 0; pk.tum = 0; pk.mag = null; pk.nid = null; pk.am = null; pk.shop = false;
     return pk;
   };
   // thrown or dropped: flies in a curve, tumbles and bounces until it lies still
@@ -777,7 +785,7 @@
   };
   W.nearestPickup = function (pos, r) {
     let best = null, bd = r * r;
-    for (const pk of W.pickups) { if (!pk.act) continue; const d = pk.p.distanceToSquared(pos); if (d < bd) { bd = d; best = pk; } }
+    for (const pk of W.pickups) { if (!pk.act || pk.shop) continue; const d = pk.p.distanceToSquared(pos); if (d < bd) { bd = d; best = pk; } }
     return best;
   };
   const RCOL = [];
@@ -815,7 +823,7 @@
     for (const b of W.buildings) {
       if (b.fall) stepFall(b, dt); else if (b.alive && b.lost && b.drop < b.lost * 3.6) stepDrop(b, dt);
       if (b.alive) { const hd = Math.round((1 - b.hp / b.maxHp) * 20) / 20; if (hd !== b._hd) { b._hd = hd; setAT(b, 2, hd); } }
-      if (!b.alive || b.hp > b.maxHp * 0.6) continue;
+      if (!b.alive || b.shop || b.hp > b.maxHp * 0.6) continue;
       b.smoke += dt;
       if (b.smoke > 0.25) { b.smoke = 0; G.fx.smoke(new V(b.x + (Math.random() - 0.5) * b.w, b.h, b.z + (Math.random() - 0.5) * b.d), 1, 3, 0x3a3634); if (b.hp < b.maxHp * 0.3) G.fx.fire(new V(b.x + (Math.random() - 0.5) * b.w, b.h * Math.random(), b.z + (Math.random() - 0.5) * b.d), 2, 1.5); }
     }
