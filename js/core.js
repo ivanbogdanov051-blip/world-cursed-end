@@ -35,10 +35,29 @@ window.G = window.G || {};
   };
   G.resetMods();
 
+  // ---------- cheap lighting for phones ----------
+  // The same standard materials, but the sky's light comes from the hemisphere light instead of a sky texture read several
+  // times per pixel, rough surfaces skip the highlight nobody can see on them, and lamps that are off cost nothing.
+  function cheapLight() {
+    const C = THREE.ShaderChunk, rep = (k, a, b) => { if (!C[k].includes(a)) console.warn('cheapLight: ' + k); C[k] = C[k].replace(a, b); };
+    rep('lights_fragment_begin', '\t\tRE_Direct( directLight, geometry, material, reflectedLight );', '\t\tif ( directLight.visible ) RE_Direct( directLight, geometry, material, reflectedLight );'); // the first one is the point light loop
+    rep('lights_physical_pars_fragment', 'reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction', 'if ( material.roughness < 0.6 && dotNL > 0.0 ) reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction');
+    C.lights_fragment_maps += `
+#if defined( RE_IndirectSpecular ) && defined( STANDARD ) && NUM_HEMI_LIGHTS > 0
+  radiance += getHemisphereLightIrradiance( hemisphereLights[ 0 ], reflect( - geometry.viewDir, geometry.normal ) ) * 0.2;
+#endif`;
+  }
+  // what the camera sees this frame, for things that move. Phones only, everyone else draws the lot because of the shadows.
+  const fr = new THREE.Frustum(), frM = new THREE.Matrix4(), frS = new THREE.Sphere();
+  G.lookNow = () => { if (G.quality > 0) return; const c = G.camera; c.updateMatrixWorld(); fr.setFromProjectionMatrix(frM.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)); };
+  G.seen = (p, r, far) => { if (G.quality > 0) return true; if (far && p.distanceToSquared(G.camera.position) > far * far) return false; frS.center.copy(p); frS.radius = r; return fr.intersectsSphere(frS); };
+  // only send the part of an instanced mesh that is in use to the graphics chip
+  G.upload = (m, ...more) => { const n = m.count; if (!n) return; for (const a of [m.instanceMatrix, m.instanceColor, ...more]) if (a) { a.updateRange.count = n * a.itemSize; a.needsUpdate = true; } };
+
   // ---------- renderer / scene ----------
   G.initRenderer = function () {
     const canvas = document.getElementById('c');
-    const hi = G.quality > 0;
+    const hi = G.quality > 0; if (!hi) cheapLight();
     const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
     G.basePR = Math.min(devicePixelRatio || 1, hi ? 1.5 : 1.15);
     G.pr = G.basePR;
@@ -71,6 +90,7 @@ window.G = window.G || {};
         float h2(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
         float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}
         float fbm(vec2 p){float a=0.5,s=0.0;for(int i=0;i<${hi ? 5 : 3};i++){s+=a*vn(p);p=mat2(1.6,1.2,-1.2,1.6)*p+7.3;a*=0.5;}return s;}
+        float fb2(vec2 p){return ${hi ? 'fbm(p)' : '0.5*vn(p)+0.19'};}
         void main(){ vec3 d=normalize(vD); float y=max(d.y,0.0); vec3 c=mix(hor,top,pow(y,0.5));
           float s=max(dot(d,sunDir),0.0);
           vec3 q=floor(d*260.0); c+=vec3(step(0.9972,h3(q))*h3(q+3.0)*night*smoothstep(0.02,0.25,d.y))*0.8;
@@ -79,7 +99,7 @@ window.G = window.G || {};
           float cl=0.0; 
           if(d.y>0.015){ vec2 p=d.xz/(d.y+0.14)*1.25+vec2(tm*0.006,tm*0.003); float n=fbm(p), th=mix(0.72,0.24,cover);
             cl=smoothstep(th,th+0.26,n)*smoothstep(0.015,0.16,d.y);
-            float l=clamp((n-fbm(p+normalize(sunDir.xz+0.001)*0.16))*2.6+0.55,0.0,1.0);
+            float l=clamp((n-fb2(p+normalize(sunDir.xz+0.001)*0.16))*2.6+0.55,0.0,1.0);
             vec3 lit=mix(hor*0.55+top*0.12, sunCol*mix(1.15,0.10,night)+hor*0.25, l); lit=mix(lit,hor*0.6,smoothstep(0.6,1.0,cover)*0.75);
             c=mix(c,lit,cl*0.92); }
           c+=sunCol*dsc*(1.0-cl)*disc*step(0.0,d.y); if(d.y<0.0) c=hor*mix(0.9,0.45,smoothstep(0.0,-0.3,d.y));
@@ -95,10 +115,11 @@ window.G = window.G || {};
     const es = new THREE.Scene(); es.add(new THREE.Mesh(new THREE.SphereGeometry(50, 24, 14), skyMat));
     let pm = null, envRT = null; const lastE = new THREE.Color(-9, 0, 0); let envT = 0;
     G.refreshEnv = function (dt, force) {
+      if (!hi) return; // phones light with G.hemi
       envT -= dt; if (!force && envT > 0) return;
       const e = G.env; const d = Math.abs(e.hor.r - lastE.r) + Math.abs(e.hor.g - lastE.g) + Math.abs(e.hor.b - lastE.b);
       if (!force && d < 0.05) return;
-      envT = hi ? 1.5 : 5; lastE.copy(e.hor);
+      envT = 1.5; lastE.copy(e.hor);
       try {
         if (!pm) pm = new THREE.PMREMGenerator(r);
         const dv = skyMat.uniforms.disc.value; skyMat.uniforms.disc.value = 0.25;
@@ -119,6 +140,7 @@ window.G = window.G || {};
   };
   G.setPixelRatio = function (pr) { G.pr = pr; G.renderer.setPixelRatio(pr); G.onResize(); };
 
+  const PI = Math.PI; THREE.Color.prototype.addScaledColor = function (c, k) { this.r += c.r * k; this.g += c.g * k; this.b += c.b * k; return this; };
   const tcA = new THREE.Color(), tcB = new THREE.Color(), sLook = new V(), sR = new V(), sU = new V();
   G.DAY = 480; // seconds for a full day
   G.updateEnv = function (dt) {
@@ -148,6 +170,11 @@ window.G = window.G || {};
     const edge = G.clamp(el * 5, 0, 1), dull = 1 - 0.8 * G.clamp((e.cover - 0.45) * 1.9, 0, 1);
     G.sun.intensity = (isDay || m.night > 0.5 ? 1 : edge) * G.lerp(3.3 * Math.max(0.25, edge), 0.55, e.night) * dull;
     G.hemi.intensity = G.lerp(1.05, 0.42, e.night);
+    if (G.quality < 1) { // add what the sky texture would have given
+      const h = G.hemi, k = h.intensity; if (!h.userData.s) h.userData = { s: h.color.clone(), g: h.groundColor.clone() };
+      h.color.copy(h.userData.s).multiplyScalar(k).addScaledColor(e.hor, PI * 0.24).addScaledColor(e.top, PI * 0.62);
+      h.groundColor.copy(h.userData.g).multiplyScalar(k).addScaledColor(e.hor, PI * 0.44); h.intensity = 1;
+    }
     G.exposure = G.lerp(0.86, 1.6, e.night) * (G.post && G.post.on ? 1 : 0.85);
     G.renderer.toneMappingExposure = G.exposure;
     const wu = G.world && G.world.u;

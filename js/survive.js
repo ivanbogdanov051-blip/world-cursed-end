@@ -49,7 +49,7 @@
     for (const k in EX) {
       const E = EX[k], m = G.mods[E.m];
       if (c.dead) { ex[k] = 0; continue; }
-      if (!(m > 0) || safe(k, c)) { if (ex[k] > 0) ex[k] = Math.max(0, ex[k] - dt / E.down); continue; }
+      if (!(m > 0) || safe(k, c) || G.gear.proof(c, k)) { if (ex[k] > 0) ex[k] = Math.max(0, ex[k] - dt / E.down); continue; }
       ex[k] = Math.min(1, ex[k] + dt * Math.min(1, m) / E.up * (k === 'cold' && c.anim.spd > 4 ? 0.55 : 1));
       if (ex[k] >= 1) { hurt = Math.max(hurt, E.d * Math.min(1, m)); if (k === 'heat') st.burn = Math.max(st.burn || 0, 0.4); }
     }

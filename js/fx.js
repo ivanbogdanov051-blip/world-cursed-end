@@ -67,8 +67,9 @@
       const k = L[i] / this.max[i];
       this.alpha[i] = this.fade[i] ? this.a0[i] * Math.min(1, (1 - k) * 6) * k : this.a0[i] * k;
     }
-    if (any) { this.aPos.needsUpdate = true; this.aSize.needsUpdate = true; this.aAlpha.needsUpdate = true; }
-    if (this.colDirty) { this.aCol.needsUpdate = true; this.colDirty = false; }
+    const up = a => { a.updateRange.count = this.hi * a.itemSize; a.needsUpdate = true; };
+    if (any) { up(this.aPos); up(this.aSize); up(this.aAlpha); } else { this.hi = this.next = 0; } // all gone: start at the front again
+    if (this.colDirty) { if (this.hi) up(this.aCol); this.colDirty = false; } this.pts.geometry.setDrawRange(0, this.hi);
   };
 
   F.init = function () {

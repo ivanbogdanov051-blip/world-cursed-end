@@ -182,7 +182,7 @@
   const vec = (a, n, lim) => Array.isArray(a) && a.length === n && a.every(x => typeof x === 'number' && isFinite(x) && Math.abs(x) <= lim);
   function cleanState(m) {
     if (!m || !vec(m.p, 3, 3000)) return null;
-    const s = { t: 'st', f: m.f, p: m.p, y: num(m.y, -1e4, 1e4), pi: num(m.pi, -2, 2), sp: num(m.sp, 0, 80), g: m.g ? 1 : 0, vy: num(m.vy, -99, 99), e: num(m.e, -1, G.chars.EMOTES.length - 1, -1) | 0, et: num(m.et, 0, 1e5), a: typeof m.a === 'string' ? m.a : '', as: m.as ? 1 : 0, ab: m.ab, at: num(m.at, 0, 99), h: G.items.ITEMS[m.h] ? m.h : null, sc: num(m.sc, 0.2, 5, 1), hp: num(m.hp, 0, 1e6), iv: m.iv, sh: m.sh, d: m.d, ho: m.ho, cl: m.cl, tm: typeof m.tm === 'string' ? m.tm : 0 };
+    const s = { t: 'st', f: m.f, p: m.p, y: num(m.y, -1e4, 1e4), pi: num(m.pi, -2, 2), sp: num(m.sp, 0, 80), g: m.g ? 1 : 0, vy: num(m.vy, -99, 99), e: num(m.e, -1, G.chars.EMOTES.length - 1, -1) | 0, et: num(m.et, 0, 1e5), a: typeof m.a === 'string' ? m.a : '', as: m.as ? 1 : 0, ab: m.ab, at: num(m.at, 0, 99), h: G.items.ITEMS[m.h] ? m.h : null, sc: num(m.sc, 0.2, 5, 1), hp: num(m.hp, 0, 1e6), w: Array.isArray(m.w) ? m.w.slice(0, 6).filter(i => G.gear.slotOf(i)) : undefined, iv: m.iv, sh: m.sh, d: m.d, ho: m.ho, cl: m.cl, tm: typeof m.tm === 'string' ? m.tm : 0 };
     if (m.v && vec(m.v.q, 4, 1.1)) s.v = m.v;
     if (vec(m.r, 45, 3000)) s.r = m.r;
     return s;
@@ -259,6 +259,7 @@
   };
   function pack(p) {
     const m = { t: 'st', f: p.id, p: [r2(p.pos.x), r2(p.pos.y), r2(p.pos.z)], y: r2(p.yaw), pi: r2(p.pitch), sp: r2(p.anim.spd), g: p.onGround ? 1 : 0, vy: r2(p.vel.y), e: p.emote, et: r2(G.time - p.emoteT), a: p.act ? p.act.k : '', as: p.act && p.act.side ? 1 : 0, ab: p.act && p.act.to ? p.act.to.id : 0, at: p.act ? r2(p.act.t) : 0, h: p.held, sc: r2(p.scale), hp: Math.round(p.hp), iv: p.st.invis > 0 ? 1 : 0, sh: p.st.shield > 0 ? 1 : 0, d: p.dead ? 1 : 0, ho: p.hold ? p.hold.id : 0, cl: p.climb ? 1 : 0 };
+    if (p.worn) { const w = G.gear.ids(p); if (w.length) m.w = w; }
     if (p.car) { const b = p.car; m.p = [r2(b.pos.x), r2(b.pos.y), r2(b.pos.z)]; m.v = { q: [b.q.x, b.q.y, b.q.z, b.q.w].map(x => Math.round(x * 1000) / 1000), c: b.color.getHex(), ty: b.ty, lv: b.liv, d: r2(G.clamp(1 - b.hp / 160, 0, 1)), b: b.brake ? 1 : 0, s: r2(b.steer || 0), vf: r2(b.vf || 0), pid: b.pid }; }
     if (p.rag) { const a = []; for (const q of p.pts) a.push(r2(q.x), r2(q.y), r2(q.z)); m.r = a; }
     return m;
@@ -267,7 +268,7 @@
   N.updateRemote = function (c, dt) {
     const s = c.net; if (!s) { G.chars.placePose(c, dt); return; }
     const k = 1 - Math.exp(-14 * dt);
-    c.hp = s.hp; c.dead = !!s.d; c.held = s.h == null ? null : s.h;
+    c.hp = s.hp; c.dead = !!s.d; c.held = s.h == null ? null : s.h; c.wornIds = s.w;
     c.st.invis = s.iv ? 1 : 0; c.st.shield = s.sh ? 1 : 0;
     c.scale = G.damp(c.scale, s.sc || 1, 6, dt); c.team2 = s.tm;
     if (s.v && Array.isArray(s.v.q) && s.v.q.length === 4) { // driving: the car they took is gone from its parking spot here too

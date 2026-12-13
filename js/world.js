@@ -157,7 +157,9 @@
     const hi = G.quality > 0;
     W.u = { uNight: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uTime: { value: 0 }, uWind: { value: 0.3 }, uHalf: { value: 160 }, uRain: { value: 0 }, uHor: { value: new THREE.Color(0xb4cbe0) }, uTop: { value: new THREE.Color(0x2a64b4) }, uTx: { value: null }, uTn: { value: null }, uMean: { value: [] } };
     loadTex();
-    const NOISE = 'float hh(vec2 p){vec3 q=fract(vec3(p.xyx)*0.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}\nfloat nn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y);}\n';
+    const cheap = !hi && G.renderer.capabilities.isWebGL2; // phones read the noise from a small texture, that is one step instead of four
+    if (cheap) { const r = G.mulberry(11), d = new Uint8Array(65536); for (let i = 0; i < 65536; i++) d[i] = r() * 256; const t = new THREE.DataTexture(d, 256, 256, THREE.RedFormat); t.unpackAlignment = 1; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; W.u.uNz = { value: t }; }
+    const NOISE = 'float hh(vec2 p){vec3 q=fract(vec3(p.xyx)*0.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}\n' + (cheap ? 'uniform sampler2D uNz;\nfloat nn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.0-2.0*f);return textureLod(uNz,(i+f+0.5)*0.00390625,0.0).r;}\n' : 'float nn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y);}\n');
     // adds world position, world normal and the shared weather uniforms to a standard material
     const TNF = 'vec3 TN(vec2 p,float l){return vec3(0.5,0.5,0.9);}\n';
     const TEXF = G.renderer.capabilities.isWebGL2 ? 'precision highp sampler2DArray; uniform sampler2DArray uTx, uTn; uniform vec3 uMean[10];\nvec3 TX(vec2 p,float l){return texture(uTx,vec3(p,l)).rgb;}\n' + (hi ? 'vec3 TN(vec2 p,float l){return texture(uTn,vec3(p,l)).rgb;}\n' : TNF) : 'uniform vec3 uMean[10];\nvec3 TX(vec2 p,float l){return vec3(0.2);}\n' + TNF;
@@ -346,7 +348,7 @@
 
   W.clear = function () {
     for (const m of W.meshes) { G.scene.remove(m); if (m.isInstancedMesh) m.dispose(); }
-    W.meshes = []; W.cols = []; W.grid = new Map(); W.buildings = []; W.pickups = []; W.spawns = []; W.props = []; W.rubFree = []; W.sigs = []; sigL = [-1, -1];
+    W.meshes = []; W.cols = []; W.grid = new Map(); W.buildings = []; W.pickups = []; W.spawns = []; W.props = []; W.rubFree = []; W.sigs = []; sigL = [-1, -1]; views = [];
   };
   // ---------- traffic lights: 2 green, 1 yellow, 0 red ----------
   let sigL = [-1, -1];
@@ -390,7 +392,7 @@
     W.pole = add(G.mkInst(new THREE.CylinderGeometry(0.09, 0.12, 1, 6), new THREE.MeshStandardMaterial({ color: 0x2c3036, roughness: 0.5, metalness: 0.7 }), 300, true));
     W.lamp = add(G.mkInst(W.box, W.lampMat, 700, false));
     W.sign = add(G.mkSurf(W.box, W.signMat, 400, false));
-    W.sig = add(G.mkInst(W.sigG || (W.sigG = new THREE.SphereGeometry(0.5, 10, 8)), W.sigMat || (W.sigMat = new THREE.MeshBasicMaterial({ color: 0xffffff })), 800, false));
+    W.sig = add(G.mkInst(W.sigG || (W.sigG = G.quality > 0 ? new THREE.SphereGeometry(0.5, 10, 8) : new THREE.SphereGeometry(0.5, 6, 4)), W.sigMat || (W.sigMat = new THREE.MeshBasicMaterial({ color: 0xffffff })), 800, false));
 
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       const x0 = -half + i * B, z0 = -half + j * B;
@@ -447,7 +449,58 @@
       }
     }
     for (const m of [W.facade, W.plain, W.trunk, W.crown, W.pole, W.lamp, W.sign, W.sig, W.glass, W.grass, W.ladder]) { if (m.userData.aT) m.userData.aT.needsUpdate = true; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
-    W.pkTimer = 0;
+    W.pkTimer = 0; if (G.quality < 1) makeViews();
+  };
+
+  // ---------- drawing only what is in view (phones) ----------
+  // The meshes above stay the truth for the whole city. What gets drawn is a copy holding just the blocks in front of the
+  // camera, nearest first, made again when the camera has turned or moved a little or something in the city changed.
+  const FAR = { trunk: 190, crown: 260, ladder: 80, pole: 150, sig: 150, glass: 100, sign: 190, lamp: 260 }, CN = 20, CS = 40;
+  const vCam = new THREE.PerspectiveCamera(), vF = new THREE.Frustum(), vB = new THREE.Box3(), vP = new V(1e9, 0, 0), vQ = new THREE.Quaternion(), rank = new Int16Array(CN * CN), dist = new Float32Array(CN * CN), start = new Int32Array(CN * CN + 1), slot = new Int16Array(7500), order = [];
+  let views = [], vFov = 0, vAsp = 0;
+  function makeViews() {
+    views = []; vP.set(1e9, 0, 0);
+    for (const k of ['facade', 'plain', 'glass', 'trunk', 'crown', 'ladder', 'pole', 'lamp', 'sign', 'sig']) {
+      const b = W[k], aT = b.userData.aT, v = add(aT ? G.mkSurf(b.geometry, b.material, b.userData.cap, false) : G.mkInst(b.geometry, b.material, b.userData.cap, false));
+      v.renderOrder = b.renderOrder; b.visible = false; views.push({ b, v, far: FAR[k] || 1e9, small: k === 'plain', ver: -1 });
+    }
+  }
+  W.cull = function () {
+    if (!views.length) return; const c = G.camera;
+    const all = c.position.distanceToSquared(vP) > 9 || Math.abs(c.quaternion.dot(vQ)) < 0.9986 || c.fov > vFov + 4 || c.fov < vFov - 20 || c.aspect !== vAsp; // 3 m or 6 degrees
+    if (all) {
+      vP.copy(c.position); vQ.copy(c.quaternion); vFov = c.fov; vAsp = c.aspect;
+      vCam.fov = Math.min(150, c.fov + 22); vCam.aspect = vAsp; vCam.near = 0.1; vCam.far = 900; vCam.position.copy(vP); vCam.quaternion.copy(vQ); vCam.updateProjectionMatrix(); vCam.updateMatrixWorld();
+      vF.setFromProjectionMatrix(_m.multiplyMatrices(vCam.projectionMatrix, vCam.matrixWorldInverse)); order.length = 0;
+      const pad = W.buildings.some(b => b.fall) ? 34 : 8;
+      for (let i = 0; i < CN * CN; i++) {
+        const x = (i % CN - CN / 2) * CS, z = (Math.floor(i / CN) - CN / 2) * CS; rank[i] = -1;
+        vB.min.set(x - pad, -60, z - pad); vB.max.set(x + CS + pad, 110, z + CS + pad); if (!vF.intersectsBox(vB)) continue;
+        dist[i] = Math.hypot(Math.max(x - vP.x, 0, vP.x - x - CS), Math.max(z - vP.z, 0, vP.z - z - CS), Math.max(0, vP.y - 60)); order.push(i);
+      }
+      order.sort((a, b) => dist[a] - dist[b]); order.forEach((i, n) => { rank[i] = n; });
+    }
+    for (const w of views) {
+      const b = w.b, aT = b.userData.aT, ver = b.instanceMatrix.version + b.instanceColor.version + (aT ? aT.version : 0); if (!all && ver === w.ver) continue; w.ver = ver;
+      const M = b.instanceMatrix.array, C = b.instanceColor.array, n = b.count, v = w.v, VM = v.instanceMatrix.array, VC = v.instanceColor.array, A = aT && aT.array, VA = aT && v.userData.aT.array;
+      start.fill(0, 0, order.length + 1);
+      for (let i = 0, o = 0; i < n; i++, o += 16) {
+        slot[i] = -1; if (M[o + 5] === 0 && M[o] === 0) continue;
+        const cx = Math.floor(M[o + 12] / CS) + CN / 2, cz = Math.floor(M[o + 14] / CS) + CN / 2; if (cx < 0 || cz < 0 || cx >= CN || cz >= CN) continue;
+        const k = cz * CN + cx, r = rank[k]; if (r < 0) continue;
+        const d = dist[k]; if (d > w.far || (w.small && d > 110 && Math.abs(M[o]) + Math.abs(M[o + 2]) < 5 && Math.abs(M[o + 8]) + Math.abs(M[o + 10]) < 5 && M[o + 5] < 5)) continue;
+        slot[i] = r; start[r + 1]++;
+      }
+      for (let r = 0; r < order.length; r++) start[r + 1] += start[r];
+      v.count = start[order.length];
+      for (let i = 0; i < n; i++) {
+        const r = slot[i]; if (r < 0) continue; const j = start[r]++;
+        for (let k = 0, a = j * 16, o = i * 16; k < 16; k++) VM[a + k] = M[o + k];
+        VC[j * 3] = C[i * 3]; VC[j * 3 + 1] = C[i * 3 + 1]; VC[j * 3 + 2] = C[i * 3 + 2];
+        if (A) { VA[j * 4] = A[i * 4]; VA[j * 4 + 1] = A[i * 4 + 1]; VA[j * 4 + 2] = A[i * 4 + 2]; VA[j * 4 + 3] = A[i * 4 + 3]; }
+      }
+      v.visible = v.count > 0; G.upload(v, v.userData.aT);
+    }
   };
 
   function prop(kind, x, z, h, parts, r, color) { W.props.push({ kind, x, z, h, parts, color, alive: true, col: W.addCol(x - r, 0, z - r, x + r, h, z + r, null) }); }

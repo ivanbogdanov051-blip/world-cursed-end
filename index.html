@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>World Cursed End</title>
-<meta name="claude:search" content="A 3D city sandbox game with ragdoll physics where a random disaster or blessing hits the city every 30 seconds. Players explore enterable buildings, loot from 3,450 generated weapons and gadgets, and fight zombies, robots and storms. Includes peer-to-peer free-for-all multiplayer with chat, emotes and physical interactions, plus touch controls.">
+<meta name="claude:search" content="A 3D city sandbox game with ragdoll physics where a random disaster or blessing hits the city every 30 seconds. Players explore enterable buildings, loot from 3,471 generated weapons and gadgets, and fight zombies, robots and storms. Includes peer-to-peer free-for-all multiplayer with chat, emotes and physical interactions, plus touch controls.">
 <meta name="theme-color" content="#160a0c">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
@@ -52,7 +52,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 #menu .card{width:min(560px,100%);background:var(--panel);border:1px solid #5a2f2b;border-radius:18px;padding:26px;backdrop-filter:blur(6px)}
 #menu h1{font-size:clamp(38px,8vw,56px);color:var(--ink)}
 #menu .sub{color:var(--dim);margin:8px 0 18px}
-#menu .row{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
+#menu .row,#gearb .row{display:flex;gap:10px;flex-wrap:wrap;margin:10px 0}
 #menu .row>*{flex:1 1 140px}
 #menu label{display:block;font-size:13px;color:var(--dim);margin:12px 0 4px}
 #cols{display:flex;gap:8px;flex-wrap:wrap}
@@ -93,7 +93,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 #banner .ev.pop{transform:scale(1.18)}
 #banner .ds{font-size:13px;color:var(--ink);opacity:.9;text-shadow:0 1px 6px #000;margin-top:2px}
 #banner .tm{height:5px;background:rgba(0,0,0,.45);border-radius:3px;margin:6px auto 0;width:200px;overflow:hidden}
-#banner .tm i{display:block;height:100%;background:var(--acc2);width:0}
+#banner .tm i{display:block;height:100%;background:var(--acc2);transform:scaleX(0);transform-origin:left}
 #banner .nx{font-size:12px;font-weight:600;color:var(--ink);margin-top:3px;text-shadow:0 1px 3px #000,0 0 6px #000}
 #banner .hs{font-size:13px;color:#b5f7c4;text-shadow:0 1px 4px #000,0 0 8px #000;margin-top:3px}
 #surv{display:inline-block;margin-top:8px;padding:6px 12px;border-radius:10px;background:rgba(8,20,12,.66);border:1px solid rgba(123,228,149,.5);font-weight:600;font-size:14px}
@@ -137,7 +137,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 #cross.hit:before,#cross.hit:after{background:#ff4d4d}
 #death{position:absolute;inset:0;display:grid;place-items:center;background:rgba(60,0,0,.35);text-align:center}
 #death h2{font-size:clamp(34px,7vw,56px)}
-#score{position:absolute;left:14px;top:66px;font:600 12px Inter;color:var(--dim);text-shadow:0 1px 4px #000}
+#score{position:absolute;left:14px;top:78px;font:600 12px Inter;color:var(--dim);text-shadow:0 1px 4px #000}
 .bot{font:700 10px "Chakra Petch",Inter,sans-serif;background:var(--acc2);color:#1b0a08;border-radius:4px;padding:1px 5px;text-shadow:none;vertical-align:1px}.bot.team{background:var(--good)}
 /* panels */
 .pan{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(720px,94vw);max-height:84vh;overflow:auto;background:var(--panel);border:1px solid #5a2f2b;border-radius:16px;padding:18px;touch-action:pan-y;backdrop-filter:blur(6px)}
@@ -152,7 +152,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 .tabs button.on{background:var(--acc);color:#1b0a08}
 #cash,#ecoc{color:#8ef0a6}#hp .lbl #cash{margin-left:auto;font-size:15px}#hp .lbl #hpt{min-width:26px;text-align:right}#ecoc{margin-left:auto}
 #cashup{position:absolute;right:34px;top:-2px;color:#8ef0a6;opacity:0;text-shadow:0 1px 3px #000}#cashup.go{animation:cu 1.4s ease-out}@keyframes cu{0%{opacity:1;transform:translateY(22px)}60%{opacity:1}100%{opacity:0;transform:translateY(40px)}}
-#ecob .en{color:var(--dim);margin:0 0 10px;font-size:14px}#ecob .en b{color:var(--acc2)}#ecob h4{margin:0 0 6px;font:700 14px "Chakra Petch",Inter,sans-serif}
+:is(#ecob,#gearb) .en{color:var(--dim);margin:0 0 10px;font-size:14px}:is(#ecob,#gearb) .en b{color:var(--acc2)}:is(#ecob,#gearb) h4{margin:0 0 6px;font:700 14px "Chakra Petch",Inter,sans-serif}
 .er{display:flex;gap:10px;align-items:center;background:rgba(0,0,0,.32);border-radius:10px;padding:7px 10px;margin-top:6px}.er p{margin:0;flex:1}.er small{display:block;color:var(--dim);font-size:12px}.er button{min-height:38px;padding:6px 14px;white-space:nowrap}.er i{display:inline-flex;gap:3px;margin-left:8px;vertical-align:1px}.er s{width:14px;height:7px;border-radius:2px;background:rgba(255,255,255,.16)}.er s.on{background:var(--good)}#peco button:disabled{opacity:.4;cursor:default}
 .e2{display:grid;grid-template-columns:1fr 1fr;gap:14px}@media (max-width:700px){.e2{grid-template-columns:1fr}}
 /* touch */
@@ -195,7 +195,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
     go(); hintT = setInterval(go, 4000);
   }
   hint();
-  document.addEventListener('load', function (e) { if (e.target.tagName === 'SCRIPT' && n < 28) { n++; L.set(0.45 * n / 28); } }, true);
+  document.addEventListener('load', function (e) { if (e.target.tagName === 'SCRIPT' && n < 30) { n++; L.set(0.45 * n / 30); } }, true);
   document.addEventListener('error', function (e) { if (e.target.tagName === 'SCRIPT') { L.set = function () { }; L.fail('A game file did not load. Check your connection and reload the page.'); } }, true);
 })();
 </script>
@@ -235,6 +235,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
     <div class="btn" data-k="codex">INDEX</div>
     <div class="btn" data-k="view">VIEW</div>
     <div class="btn" data-k="house">HOUSE</div>
+    <div class="btn" data-k="gear">GEAR</div>
   </div>
 </div>
 
@@ -248,11 +249,14 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
     <div class="pickrow"><div id="cols"><input type="color" id="colpick" title="Any colour" aria-label="Pick any colour"></div><div id="preview" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
     <div class="row" style="margin-top:18px"><button class="pri" id="bplay" style="flex-basis:100%">Play free for all</button></div>
     <div class="row"><button id="bsolo">Play alone</button><button id="bq">Graphics: High</button></div>
+    <div id="saved" hidden><p class="sub" id="savedt" style="margin:14px 0 8px"></p><div class="row"><button id="bstarter"></button><button id="bwipe"></button></div></div>
     <div class="row" id="inst" hidden><button id="binst">Install game</button><p id="insttip" class="sub" style="margin:0;flex-basis:100%" hidden>Tap the Share button, then Add to Home Screen.</p></div>
     <div id="mstat"></div>
     <details><summary>Controls</summary>
       <p><kbd>WASD</kbd> move, <kbd>Space</kbd> jump, mouse to look, <kbd>Left click</kbd> use item, <kbd>Right click</kbd> zoom, <kbd>E</kbd> pick up or drive a car, <kbd>Q</kbd> drop, <kbd>1</kbd>–<kbd>0</kbd> or wheel to switch, <kbd>R</kbd> reload, <kbd>Z</kbd> <kbd>X</kbd> <kbd>N</kbd> (and <kbd>Y</kbd> <kbd>U</kbd> on Ultra items) special attacks of Rare and better items (the stronger they are, the more ammo or uses they cost), <kbd>C</kbd> first or third person.</p>
       <p>Houses: walk into an empty building and press <kbd>M</kbd> to claim it, then repair it and buy stronger walls, a door, chests, generators, a bed and turrets. Sell items at the old shop, the $ on the map. It also sells Ultra items. When you die you drop all your items and money.</p>
+      <p>Wearing things: hold a jetpack, boots, a coat, a helmet or a watch and press <kbd>P</kbd> to put it on. With anything else in your hand, <kbd>P</kbd> shows what you wear. With a worn jetpack you hold <kbd>Space</kbd> in the air to fly, and you can shoot at the same time.</p>
+      <p>Items, money, score and house are saved on this device. To start over, use the buttons in this menu or under <kbd>P</kbd>.</p>
       <p>Ladders (yellow, also marked on the map): walk into one to grab it, <kbd>W</kbd> up, <kbd>S</kbd> down, <kbd>Space</kbd> to let go.</p>
       <p><kbd>F</kbd> kick, <kbd>G</kbd> push, <kbd>H</kbd> hold and throw, <kbd>V</kbd> all moves, <kbd>B</kbd> emotes, <kbd>T</kbd> or <kbd>Enter</kbd> chat, <kbd>I</kbd> item and disaster index, <kbd>Esc</kbd> free the mouse.</p>
       <p>In a car: <kbd>W</kbd><kbd>S</kbd> gas and brake, <kbd>A</kbd><kbd>D</kbd> steer, <kbd>Space</kbd> handbrake, click to honk, <kbd>E</kbd> get out.</p>
@@ -265,6 +269,8 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 <div class="pan" id="pemote" hidden><h3>Emotes <button data-close>Close</button></h3><div class="grid" id="gemote"></div></div>
 <div class="pan" id="pact" hidden><h3>Moves <button data-close>Close</button></h3><div class="grid" id="gact"></div></div>
 <div class="pan" id="pcodex" hidden><h3><span id="ctitle">Index</span> <button data-close>Close</button></h3><div class="tabs"><button id="tbi" class="on">Items</button><button id="tbe">Disasters and blessings</button></div><div id="codexl"></div></div>
+
+<div class="pan" id="pgear" hidden><h3>My gear <button data-close>Close</button></h3><div id="gearb"></div></div>
 
 <div class="pan" id="peco" hidden><h3><span id="ecot"></span><span id="ecoc"></span> <button data-close>Close</button></h3><div class="tabs" id="ecotabs"></div><div id="ecob"></div></div>
 
@@ -286,8 +292,10 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 <script src="js/ultra.js"></script>
 <script src="js/specials.js"></script>
 <script src="js/moveset.js"></script>
+<script src="js/gear.js"></script>
 <script src="js/itemlook.js"></script>
 <script src="js/home.js"></script>
+<script src="js/save.js"></script>
 <script src="js/bots.js"></script>
 <script src="js/botchat.js"></script>
 <script src="js/life.js"></script>

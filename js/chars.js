@@ -328,7 +328,7 @@
     if (c.team === 'player' && (G.mods.god || c.spawnProt > 0)) { G.fx.spark(c.pts[1], 4, 0x88ccff, 4); return; }
     if (c.st.shield > 0) { G.fx.spark(c.pts[1], 4, 0x66ccff, 5); return; }
     if (src && src.team === 'ally' && c.team === 'player') return;
-    if (c.team === 'player') { if (!src) dmg = G.survive.soften(c, dmg); else if (src.team === 'enemy') dmg *= 0.75; if (!(dmg > 0)) return; c.hurtT = G.time; }
+    if (c.team === 'player') { if (!src) dmg = G.survive.soften(c, dmg); else if (src.team === 'enemy') dmg *= 0.75; dmg = G.gear.guard(c, dmg, src); if (!(dmg > 0)) return; c.hurtT = G.time; }
     c.hp -= dmg; c.flash = 0.1; c.lastSrc = src;
     if (src && src.pos && dmg > 2) { const a = Math.atan2(c.pos.x - src.pos.x, c.pos.z - src.pos.z) - c.yaw, f = Math.min(6, 1.5 + dmg * 0.12); c.flv.x += Math.sin(a) * f; c.flv.z += Math.cos(a) * f; }
     if (c === G.player) { G.ui.hurt(dmg); G.fx.shake(Math.min(0.35, dmg / 70)); }
@@ -819,7 +819,7 @@
     for (const c of C.list) {
       if (c.removed) continue;
       if (ti >= 150) break;
-      const far = c.pts[2].distanceToSquared(cam) > 160000;
+      const far = c.pts[2].distanceToSquared(cam) > 160000 || (c !== G.player && !G.seen(c.pts[2], 2.6 * c.scale, 170 * Math.max(1, c.scale)));
       if ((c.st.invis > 0 && c !== G.player) || far || c.car || c.carNet) { if (c.model) c.model.visible = false; continue; }
       const fpv = FP && c === G.player, P = fpv ? viewPts(c) : c.pts, s = c.scale;
       for (let k = 0; k < 6; k++) {
@@ -859,6 +859,7 @@
         tA.copy(tHc).addScaledVector(tFy, hs * 0.5).addScaledVector(tLx, sd * hs * 0.236).addScaledVector(tHy, hs * 0.083);
         setI(C.eyeM, ei++, basis(tLx, tHy, tFy, hs * 0.194, hs * eh, hs * 0.06, tA.x, tA.y, tA.z), tc[5]);
       }
+      if (!fpv) G.gear.draw(c, P, tLat, tUp, tFw, tLx, tHy, tFy, tHc, hs);
       if (c.st.shield > 0 && !fpv) G.fx.bubble(P[1], 1.3 * s, 0x66ccff);
       if (c === G.player && G.mods.god && !fpv) G.fx.bubble(P[1], 1.2 * s, 0xffd447);
       // held item model
@@ -876,7 +877,7 @@
       } else if (c.model) { G.scene.remove(c.model); c.model = null; }
     }
     C.boxM.count = bi; C.eyeM.count = ei;
-    for (const m of [C.boxM, C.eyeM]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+    for (const m of [C.boxM, C.eyeM]) G.upload(m);
     G.fx.bubblesEnd();
   };
   C.handPos = (c, out) => out.copy(c.pts[6]);

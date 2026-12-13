@@ -238,9 +238,8 @@
   P.charVs = function (c, r, h) {
     let ground = false;
     for (const b of P.bodies) {
-      if (b.dead || b.kind === 'deb') continue;
       const dx0 = c.pos.x - b.pos.x, dz0 = c.pos.z - b.pos.z;
-      if (dx0 * dx0 + dz0 * dz0 > 12) continue;
+      if (dx0 * dx0 + dz0 * dz0 > 12 || b.dead || b.kind === 'deb') continue;
       // car local frame (yaw only)
       _v.set(0, 0, 1).applyQuaternion(b.q); const yaw = Math.atan2(_v.x, _v.z);
       const cs = Math.cos(yaw), sn = Math.sin(yaw);
@@ -341,14 +340,21 @@
       if (b.kind !== 'deb' && !b.drv && !b.pilot && sp2 > 400 && ground) P.damage(b, 5, null);
     }
     // body-body: cars push each other (cheap)
-    const cars = P.bodies.filter(b => b.kind !== 'deb' && !b.dead && b.sleep < 1);
-    for (const a of cars) for (const b of P.bodies) {
-      if (a === b || b.kind === 'deb' || b.dead) continue;
+    // everything sorted along x, so each one only looks at its neighbours (with no gravity every bin and car in town is awake)
+    solid.length = 0; for (const b of P.bodies) if (b.kind !== 'deb' && !b.dead) { b._x = b.pos.x; solid.push(b); }
+    solid.sort((a, b) => a._x - b._x); let from = 0;
+    for (const a of solid) {
+      while (solid[from]._x < a._x - 5) from++;
+      if (!(a.sleep < 1)) continue;
+      for (let i = from; i < solid.length; i++) {
+      const b = solid[i]; if (b._x > a._x + 5) break;
+      if (a === b || b.dead || Math.abs(b.pos.z - a.pos.z) > 3.4 || Math.abs(b.pos.y - a.pos.y) > 3.4) continue;
       _v.subVectors(b.pos, a.pos); const d = _v.length(), rr = (a.drv || b.drv) && a.kind === 'car' && b.kind === 'car' ? 2.05 : b.kind === 'prop' || a.kind === 'prop' ? 1.5 : (a.kind === 'car' ? 1.7 : 0.5) + (b.kind === 'car' ? 1.7 : 0.5);
       if (d < rr && d > 0.01) { _v.multiplyScalar((rr - d) / d * 0.5); b.pos.add(_v); a.pos.sub(_v); const rv = a.vel.clone().sub(b.vel).dot(_v.normalize()); if (rv > 0) { if (rv > 7 && (a.kind === 'car' || b.kind === 'car')) { for (const q of [a, b]) if (!(q.hitT > G.time)) { q.hitT = G.time + 0.4; if (q.kind === 'car') { const o = q === a ? b : a; if (o.kind === 'car') { crash(q, rv * 0.7); if (q.drv) q.drv = null; } } else { P.damage(q, rv * 3, a.owner || null); q.vel.y += rv * 0.3; q.av.set(Math.random() * 8 - 4, 0, Math.random() * 8 - 4); } } } const ma = a.mass, mb = b.mass, ka = 2 * mb / (ma + mb), kb = 2 * ma / (ma + mb); if (ma !== mb) { b.vel.addScaledVector(_v, rv * 0.6 * kb); a.vel.addScaledVector(_v, -rv * 0.6 * ka); b.sleep = 0; continue; } b.vel.addScaledVector(_v, rv * 0.6); a.vel.addScaledVector(_v, -rv * 0.6); b.sleep = 0; } }
+      }
     }
   };
-  const W = () => G.world;
+  const solid = [], W = () => G.world;
 
   P.render = function () {
     let nd = 0, nw = 0, nl = 0, nb = 0, nh = 0; const nc = [0, 0], np = {}; for (const k in P.looks) np[k] = 0;
@@ -360,8 +366,9 @@
       for (let k = 0; k < 4 && nw < 480; k++) { _m2.makeRotationFromEuler(_e.set(roll || 0, k < 2 ? (steer || 0) : 0, 0, 'YXZ')); _m2.setPosition(k % 2 ? 0.83 : -0.83, -0.39, k < 2 ? 1.35 : -1.35); _m2.premultiply(m); P.rim.setMatrixAt(nw, _m2); P.wheel.setMatrixAt(nw++, _m2); }
       if (lit && nh < 40) { _m2.makeTranslation(m.elements[12], 0.06, m.elements[14]).multiply(_m3.makeRotationY(yaw)); P.beam.setMatrixAt(nh++, _m2); }
     };
+    const lamps = G.env.night > 0.4 ? 18 : 3;
     for (const b of P.bodies) {
-      if (b.dead) continue;
+      if (b.dead || !(b.kind === 'car' ? G.seen(b.pos, b.drv || b.pilot ? lamps : 3, 220) : G.seen(b.pos, b.kind === 'deb' ? b.half.length() : 1.6, 95))) continue;
       if (b.kind === 'deb') {
         if (nd >= P.cap) continue;
         _m.compose(b.pos, b.q, _s.copy(b.half).multiplyScalar(2));
@@ -383,9 +390,9 @@
     }
     // cars other players are driving
     for (const c of G.chars.list) if (c.carNet && !c.removed) { const n = c.carNet; _q.set(n.q[0], n.q[1], n.q[2], n.q[3]).normalize(); if (!c.carQ) c.carQ = _q.clone(); c.carQ.slerp(_q, 0.3); _m.compose(_p.set(c.pos.x, c.pos.y, c.pos.z), c.carQ, _s.set(1, 1, 1)); c.carRoll = (c.carRoll || 0) + n.vf * (G.rdt || 0.016) / 0.36; _w.set(0, 0, 1).applyQuaternion(c.carQ); drawCar(null, _m, _c2.set(n.c), n.ty ? 1 : 0, n.lv, G.clamp(n.d, 0, 1), false, n.b, c.carRoll, n.s, Math.atan2(_w.x, _w.z), G.env.night > 0.4, ZT); }
-    for (const k in P.looks) { const M = P.looks[k]; M.count = np[k]; M.instanceMatrix.needsUpdate = true; M.instanceColor.needsUpdate = true; }
-    P.cars.forEach((M, i) => { M.count = nc[i]; M.userData.aD.needsUpdate = true; });
+    for (const k in P.looks) { const M = P.looks[k]; M.count = np[k]; G.upload(M); }
+    P.cars.forEach((M, i) => { M.count = nc[i]; G.upload(M, M.userData.aD); });
     P.debMesh.count = nd; P.wheel.count = nw; P.rim.count = nw; P.beam.count = nh; P.lights.count = nl; P.barrel.count = nb;
-    for (const m of [P.debMesh, ...P.cars, P.wheel, P.rim, P.lights, P.beam, P.barrel]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+    for (const m of [P.debMesh, P.wheel, P.rim, P.lights, P.beam, P.barrel]) G.upload(m);
   };
 })(window.G);

@@ -496,7 +496,7 @@
       m.compose(pj.p, q, s.setScalar(pj.s)); It.pm.setMatrixAt(n, m); It.pm.setColorAt(n, pj.col); n++;
       if (n >= 400) break;
     }
-    It.pm.count = n; It.pm.instanceMatrix.needsUpdate = true; if (It.pm.instanceColor) It.pm.instanceColor.needsUpdate = true;
+    It.pm.count = n; G.upload(It.pm);
     if (G.look) G.look.render();
   };
 
@@ -684,6 +684,7 @@
   function remove(c, s) { const i = c.inv.indexOf(s); if (i >= 0) { c.inv.splice(i, 1); if (c.sel >= c.inv.length) c.sel = Math.max(0, c.inv.length - 1); } }
   It.removeSlot = remove;
   It.tickSlots = function (c, dt) {
+    G.gear.tick(c, dt);
     for (const s of c.inv) {
       if (s.cd > 0) s.cd -= dt;
       for (let i = 0; i < s.sp.length; i++) if (s.sp[i] > 0) s.sp[i] -= dt;
@@ -697,9 +698,9 @@
     }
   };
   It.remoteUse = function (c, msg) {
-    const it = ITEMS[msg.i]; if (!it) return;
+    const it = ITEMS[msg.i]; if (!it || (msg.w && !G.gear.slotOf(msg.i))) return;
     const o = new V(msg.o[0], msg.o[1], msg.o[2]), d = new V(msg.d[0], msg.d[1], msg.d[2]).normalize();
-    c.held = msg.i;
+    if (!msg.w) c.held = msg.i; // worn things leave the hands alone
     if (msg.x != null) { It.special(c, it, msg.x | 0, o, d, msg.s | 0, false); return; }
     if (it.b.c === 'x') { const s = { id: msg.i, fuel: 1, modT: 0 }; It.gadget(c, s, o, d, !!msg.h, !msg.h, false, 0.1); }
     else It.fire(c, msg.i, o, d, msg.s || 1, false);

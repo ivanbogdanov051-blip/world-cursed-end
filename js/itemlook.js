@@ -124,6 +124,7 @@
     for (const p of parts) if (p.q > big * 0.17 && p.t !== 'r' && p.t !== 'a') p.o = place(p.p, thick || 0.0001, new M4());
     return { parts, ctr, big, low: box.min.y - ctr.y, z0: box.min.z, z1: box.max.z };
   }
+  L.make = (sh, it) => compile(sh, it, 0);
   const LOOKS = new Map(), SHOTS = new Map();
   const look = L.of = function (id) {
     let a = LOOKS.get(id); if (a) return a; const it = It.ITEMS[id], sh = it.sh || it.b.sh, q = compile(sh, it, 0);
@@ -283,6 +284,10 @@
   for (const k of ['fire', 'gadget']) { const f = It[k]; It[k] = function (c, s) { if (c && c.pts) L.used(c, k === 'fire' ? s : s.id); return f.apply(It, arguments); }; }
   { const f = It.npcShoot; It.npcShoot = function (c) { if (c.held != null) L.used(c, c.held); return f.apply(It, arguments); }; }
 
+  // something worn (gear.js), drawn once this frame
+  const worn = []; let nWorn = 0;
+  L.wear = (id, m) => { const q = worn[nWorn] || (worn[nWorn] = { m: new M4() }); nWorn++; q.id = id; q.m.copy(m); };
+
   // ---------- every frame ----------
   L.render = function () {
     L.init(); const cam = G.camera, cp = cam.position, t = G.time, dt = Math.min(0.05, G.rdt || 0.016), det = detail(); uT.value = t; cam.updateMatrixWorld(); fr.setFromProjectionMatrix(_m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
@@ -294,6 +299,7 @@
       const it = It.ITEMS[c.held], a = look(c.held), rar = it.rar; draw(a, m.matrix, d2 < 900 ? sc.copy(RC[rar]).multiplyScalar(GLOW[rar] * 0.36 * (rar > 2 ? 1 + 0.3 * sw(t * 3.2) : 1)) : null, c.wa, Math.sqrt(d2) * det / c.scale);
     }
     held.length = 0;
+    for (let i = 0; i < nWorn; i++) { const q = worn[i]; _p.setFromMatrixPosition(q.m); sp.center.copy(_p); sp.radius = 3; if (!fr.intersectsSphere(sp)) continue; IDLE.t = t; IDLE.h = IDLE.sp = IDLE.sx = IDLE.sz = 0; draw(typeof q.id === 'number' ? look(q.id) : q.id, q.m, null, IDLE, _p.distanceTo(cp) * det); } nWorn = 0;
     // things on the ground
     for (const pk of G.world.pickups) {
       if (!pk.act) continue; const d2 = pk.p.distanceToSquared(cp); if (d2 > hf2) continue;

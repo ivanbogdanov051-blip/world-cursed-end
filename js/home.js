@@ -5,7 +5,7 @@
 // Whoever dies drops all items and money; those drops are shared, so whoever is first gets them.
 (function (G) {
   const V = THREE.Vector3, C = G.chars, It = G.items, W = G.world, TAU = Math.PI * 2;
-  const E = G.home = { cash: 0, homes: new Map(), piles: [], drops: [], shop: null, view: null };
+  const E = G.home = { cash: 0, homes: new Map(), piles: [], drops: [], shop: null, view: null, saved: null };
   const $ = id => document.getElementById(id), money = n => '$' + Math.round(n).toLocaleString('en-US');
   const _v = new V(), _o = new V(), _p = new V(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new V(), _e = new THREE.Euler(), _c = new THREE.Color(), _rc = {};
   const OUT = [[-1, 0], [1, 0], [0, -1], [0, 1]], DW = 2.4, DH = 2.9, CHEST = 10;
@@ -139,10 +139,10 @@
     switch (q.op) {
       case 'claim': case 'bring': {
         const bring = q.op === 'bring' && clean(q.h); if (!b.alive || b.shop) return; if (h) return own ? 0 : no('This house belongs to ' + h.n); if (E.of(id)) return no('You already have a house');
-        if (!bring && C.list.some(c => c.team === 'player' && c.id !== id && c !== (id === me().id ? me() : null) && !c.dead && inside(b, c.pos))) return no('Someone is inside. Only an empty house can be claimed.');
+        if ((!bring || q.here) && C.list.some(c => c.team === 'player' && c.id !== id && c !== (id === me().id ? me() : null) && !c.dead && inside(b, c.pos))) return no('Someone is inside. Only an empty house can be claimed.');
         share(Object.assign(bring || { up: { w: 0, d: 0, c: 0, g: 0, b: 0, t: 0 }, dh: 0, box: [[], [], []] }, { b: b.id, o: id, n: who.name, c: who.col }), 'claim'); break;
       }
-      case 'leave': if (own) release(h); break;
+      case 'leave': if (own) release(h, !q.w); break;
       case 'up': { const U = UP[q.k], n = own && U ? h.up[q.k] : 0; if (!own || !U || !b.alive || n >= U.cost.length) return no('That did not work'); h.up = Object.assign({}, h.up, { [q.k]: n + 1 }); if (q.k === 'd') h.dh = DOORHP[n + 1]; share(h, 'up'); break; }
       case 'fix': if (!own) return no('That did not work'); h.dh = DOORHP[h.up.d]; share(h, 'fix'); break;
       case 'hit': if (h && h.up.d && h.dh > 0) { h.dh = Math.max(0, h.dh - G.clamp(+q.d || 0, 0, 2000)); share(h, 'hit'); } break;
@@ -151,8 +151,8 @@
       case 'pick': if (h && !own) tell(h.o, { m: who.name + ' is picking the lock of your chest!', a: 1 }); break;
     }
   };
-  function release(h) { // the owner gave it up or left the city: the chests spill out
-    const b = W.buildings[h.b], s = spots(h).c, L = h.box.flat(); if (L.length) E.spill((s[0] ? s[0].p : at(b, 0, 0)).clone().setY(1), L, 0); N().send({ t: 'hs', b: h.b, h: null }); setHome(h.b, null);
+  function release(h, spill) { // the owner gave it up and the chests spill out, or left the city: then everything is saved on the owner's device
+    const b = W.buildings[h.b], s = spots(h).c, L = h.box.flat(); if (spill && L.length) E.spill((s[0] ? s[0].p : at(b, 0, 0)).clone().setY(1), L, 0); N().send({ t: 'hs', b: h.b, h: null }); setHome(h.b, null);
   }
   // a message only for me: text, money back, or an item
   E.note = function (m) { if (m.$ > 0) E.cash += Math.min(1e5, m.$); const s = slotOk(m.it); if (s) receive(s); if (m.m) feed(String(m.m).slice(0, 80)); if (m.a) G.sfx('alarm', null, 0.7); };
@@ -194,8 +194,8 @@
   E.took = pk => { if (pk.nid) { N().send({ t: 'dt', n: pk.nid }); pk.nid = null; } };
   // put one item on the ground for everybody
   E.toss = function (c, s, sp) { const p = c.pts[6]; E.spill(new V(p.x + Math.sin(c.yaw) * sp * 0.35, p.y, p.z + Math.cos(c.yaw) * sp * 0.35), [[s.id, s.ammo]], 0, c.bot ? c.id : undefined); };
-  E.die = function (p) { const n = p.inv.length, c = E.cash; E.spill(p.pts[1], p.inv.map(s => [s.id, Math.max(0, s.ammo | 0)]), c); p.inv.length = 0; p.sel = 0; E.cash = 0; E.close(); return n || c ? ' You dropped ' + [n ? n + (n === 1 ? ' item' : ' items') : '', c >= 1 ? money(c) : ''].filter(Boolean).join(' and ') + '.' : ''; };
-  E.botDied = function (c) { const L = c.inv.slice().sort((a, b) => It.ITEMS[b.id].rar - It.ITEMS[a.id].rar).slice(0, 2).map(s => [s.id, s.ammo]); E.spill(c.pts[1], L, 30 + Math.floor(Math.random() * 90), c.id); c.inv.length = 0; };
+  E.die = function (p) { const L = p.inv.concat(G.gear.list(p)), n = L.length, c = E.cash; p.worn = {}; E.spill(p.pts[1], L.map(s => [s.id, Math.max(0, s.ammo | 0)]), c); p.inv.length = 0; p.sel = 0; E.cash = 0; E.close(); return n || c ? ' You dropped ' + [n ? n + (n === 1 ? ' item' : ' items') : '', c >= 1 ? money(c) : ''].filter(Boolean).join(' and ') + '.' : ''; };
+  E.botDied = function (c) { const L = c.inv.slice().sort((a, b) => It.ITEMS[b.id].rar - It.ITEMS[a.id].rar).slice(0, 2).map(s => [s.id, s.ammo]); E.spill(c.pts[1], L, 30 + Math.floor(Math.random() * 90), c.id); c.inv.length = 0; c.worn = {}; };
   function drops(dt) {
     for (let i = E.drops.length - 1; i >= 0; i--) { const d = E.drops[i]; d.t -= dt; if (d.pk.nid !== d.n || !d.pk.act) E.drops.splice(i, 1); else if (d.t <= 0) { d.pk.act = false; E.drops.splice(i, 1); } }
     const p = me(); let n = 0;
@@ -255,9 +255,10 @@
     for (const b of W.buildings) { const s = b.h * 3 + Math.hypot(b.x, b.z) * 0.12 + (Math.min(b.w, b.d) < 10 ? 60 : 0) + Math.max(b.w, b.d) * 0.4; if (s < bs) { bs = s; best = b; } }
     if (best) openShop(best);
   };
-  // moving to the city of the others: the house stays behind, so its price and contents come along
-  E.pack = function () { const h = mine(); if (!h) return null; let c = 0; for (const k in UP) for (let i = 0; i < h.up[k]; i++) c += UP[k].cost[i]; return { c, L: h.box.flat() }; };
-  E.unpack = function (m) { if (!m) return; E.cash += m.c; if (m.L.length) E.spill(me().pos.clone().setY(1), m.L, 0); feed('This is a different city, so your house is gone. You got ' + money(m.c) + ' back.'); };
+  // the house as it is saved, and as it moves to another city: upgrades and chests, without a building
+  E.keepsake = function () { const h = mine(); return h ? { up: h.up, box: h.box } : E.saved; };
+  E.forget = function () { const h = me() && mine(); E.saved = null; if (h) ask({ op: 'leave', b: h.b, w: 1 }); };
+  E.unpack = function (k) { if (!k) return; E.saved = k; feed('This is a different city. Walk into an empty building to put your house there.'); };
   E.sync = function (list) { // what the running city says, when I join it
     const old = mine(), keep = old && pack(old); for (const id of [...E.homes.keys()]) setHome(id, null); for (const m of Array.isArray(list) ? list.slice(0, 40) : []) { const h = clean(m); if (h) setHome(h.b, h); } if (keep && !mine()) ask({ op: 'bring', b: keep.b, h: keep });
   };
@@ -278,7 +279,7 @@
     if (!spot) return null; const key = (k, t) => G.isMobile ? 'Tap ' + t : 'Press ' + k;
     if (spot.k === 'shop') return { strong: 1, t: key('E', 'USE') + ' to trade', s: stock.say };
     if (spot.k === 'chest') { const h = spot.h, n = h.box[spot.i].length; if (pickT) return { strong: 1, t: 'Picking the lock… ' + Math.round(pickT.t / pickT.T * 100) + '%', s: 'Stay close. ' + h.n + ' has been warned.' }; return canOpen(h, spot.i) ? { strong: 1, t: key('E', 'USE') + ' to open the chest', s: n + ' of ' + CHEST + ' items' } : { strong: 1, t: key('E', 'USE') + ' to break into this chest', s: 'It belongs to ' + h.n + '. Takes ' + lockTime(h) + ' seconds.' }; }
-    if (spot.k === 'empty') return mine() ? null : { t: key('M', 'HOUSE') + ' to claim this house', s: 'Nobody owns it. Repair it, add a door, chests and generators.' };
+    if (spot.k === 'empty') return mine() ? null : E.saved ? { t: key('M', 'HOUSE') + ' to put your house here', s: 'All your upgrades and chests come along.' } : { t: key('M', 'HOUSE') + ' to claim this house', s: 'Nobody owns it. Repair it, add a door, chests and generators.' };
     if (spot.k === 'home') return { t: key('M', 'HOUSE') + ' to upgrade or repair your house' };
     return { t: 'This house belongs to ' + spot.h.n };
   };
@@ -288,7 +289,7 @@
     if (canOpen(h, i)) { E.view = null; open('chest', i, h.b); } else if (!pickT) { pickT = { b: h.b, i, t: 0, T: lockTime(h) }; h.wantedT = G.time + 15; ask({ op: 'pick', b: h.b }); } return true;
   };
   // M, or the HOUSE button
-  E.menu = function () { const p = me(); if (!p || p.dead) return; look(); if (spot && spot.k === 'empty' && !mine()) { ask({ op: 'claim', b: spot.b.id }); if (!runs()) feed('Claiming…'); return; } if (E.view) return E.close(); open('house'); };
+  E.menu = function () { const p = me(); if (!p || p.dead) return; look(); if (spot && spot.k === 'empty' && !mine()) { const b = spot.b.id; ask(E.saved ? { op: 'bring', here: 1, b, h: { b, o: p.id, up: E.saved.up, box: E.saved.box, dh: 1e9 } } : { op: 'claim', b }); if (!runs()) feed('Claiming…'); return; } if (E.view) return E.close(); open('house'); };
   E.spawn = function () { const h = mine(), b = h && W.buildings[h.b], s = h && h.up.b && b.alive && !b.fall && spots(h).b; if (!s) return null; return new V(s.p.x + Math.sin(s.yaw) * 1.9, 0, s.p.z + Math.cos(s.yaw) * 1.9); };
 
   // ---------- the panel ----------
@@ -309,7 +310,7 @@
       const h = E.homes.get(v.b); if (!h || !h.box[v.a] || h.up.c <= v.a) return E.close(); const own = h.o === p.id, x = h.box[v.a]; t = own ? 'Your chest' : 'Chest of ' + h.n;
       o = `<div class="e2"><div><h4>In the chest, ${x.length} of ${CHEST}</h4>${x.map((s, i) => row(s[0], s[1], 'take:' + i + ':' + s[0], own ? 'Take' : 'Steal', p.inv.length >= It.SLOTS)).join('') || '<p class="en">Empty</p>'}</div><div><h4>Your bag, ${p.inv.length} of ${It.SLOTS}</h4>${p.inv.map((s, i) => row(s.id, s.ammo, 'put:' + i + ':' + s.id, 'Store', !own || x.length >= CHEST)).join('') || '<p class="en">Empty</p>'}</div></div>`;
     } else {
-      const h = mine(); t = 'Your house'; if (!h) o = `<p class="en">You have no house yet. Walk into any building that nobody owns and ${G.isMobile ? 'tap HOUSE' : 'press M'} to claim it. It is free.</p><p class="en">Money comes from wrecking players and monsters, from selling items in the old shop (the $ on the map${E.shop ? ', ' + dist(E.shop) + ' m away' : ''}) and from generators in your house.</p>`;
+      const h = mine(); t = 'Your house'; if (!h) o = `<p class="en">${E.saved ? 'Your house is saved with all its upgrades. To put it somewhere, walk' : 'You have no house yet. Walk'} into any building that nobody owns and ${G.isMobile ? 'tap HOUSE' : 'press M'} to claim it. It is free.</p><p class="en">Money comes from wrecking players and monsters, from selling items in the old shop (the $ on the map${E.shop ? ', ' + dist(E.shop) + ' m away' : ''}) and from generators in your house.</p>`;
       else {
         const b = W.buildings[h.b], near = inside(b, p.pos, 10), fc = fixCost(b, h), hp = b.alive ? Math.round(Math.max(0, b.hp) / b.maxHp * 100) : 0, off = b.panels.filter(q => q.off).length;
         o = `<p class="en">${b.alive ? 'Condition ' + hp + '%' + (off ? ', ' + off + (off === 1 ? ' wall panel' : ' wall panels') + ' missing' : '') + (h.up.d ? ', door ' + Math.round(h.dh / DOORHP[h.up.d] * 100) + '%' : ', no door') : 'Your house was destroyed. Chests lie open in the rubble until you rebuild'}${h.up.g ? '. Generators ' + (b.alive ? 'earn ' + money(h.up.g * 2) + ' every second' : 'are off') : ''}.${near ? '' : ' <b>Go home to build and repair (' + dist(b) + ' m away).</b>'}</p>`;
@@ -363,7 +364,7 @@
     sec += dt; if (sec >= 1) { sec -= 1; const h = mine(); if (h && h.up.g && W.buildings[h.b].alive) { E.cash += h.up.g * 2; for (const s of spots(h).g) if (s.p.distanceToSquared(G.camera.position) < 900) G.fx.glint(_o.copy(s.p).setY(1), _c.set(0x6bff8a)); } }
     slow -= dt; if (slow <= 0) {
       slow = 0.25; restock(); for (const h of E.homes.values()) if (sigOf(h) !== h.sig) dress(h);
-      const h = mine(); if (h && shut(h) && !h.want) { const d = doorway(W.buildings[h.b]); let n = 0; for (const c of C.list) if (c.team === 'enemy' && !c.dead && !c.removed && c.pos.distanceTo(d) < 2.4) n++; if (n) bash(h, n * 4); } // monsters hammer on it
+      const h = mine(); if (h) E.saved = null; if (h && shut(h) && !h.want) { const d = doorway(W.buildings[h.b]); let n = 0; for (const c of C.list) if (c.team === 'enemy' && !c.dead && !c.removed && c.pos.distanceTo(d) < 2.4) n++; if (n) bash(h, n * 4); } // monsters hammer on it
       for (const [b, d] of hits) ask({ op: 'hit', b, d: Math.round(d * 10) / 10 }); hits.clear();
       if (runs()) for (const h of E.homes.values()) { if (h.o === p.id || N().info.has(h.o)) h.gone = 0; else if ((h.gone += 0.25) > 40) release(h); } // the owner left
       if (E.view && ((E.view.k === 'shop' && !(spot && spot.k === 'shop')) || (E.view.k === 'chest' && !(spot && spot.k === 'chest')) || p.dead)) E.close();

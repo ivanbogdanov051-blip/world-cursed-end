@@ -3,7 +3,7 @@
 const CACHE = 'wce-1', FONTS = 'wce-fonts';
 const FILES = ['./', 'manifest.webmanifest', 'icons/icon-32.png', 'icons/icon-192.png', 'icons/apple-180.png', 'icons/loading.webp',
   'lib/three.min.js', 'lib/peerjs.min.js',
-  ...['textures', 'core', 'post', 'world', 'physics', 'fx', 'chars', 'emotes', 'survive', 'items', 'models', 'arsenal', 'arsenal2', 'ultra', 'specials', 'moveset', 'itemlook', 'home', 'bots', 'botchat', 'life', 'chaos', 'net', 'ui', 'main', 'install'].map(f => `js/${f}.js`)];
+  ...['textures', 'core', 'post', 'world', 'physics', 'fx', 'chars', 'emotes', 'survive', 'items', 'models', 'arsenal', 'arsenal2', 'ultra', 'specials', 'moveset', 'gear', 'itemlook', 'home', 'save', 'bots', 'botchat', 'life', 'chaos', 'net', 'ui', 'main', 'install'].map(f => `js/${f}.js`)];
 
 self.addEventListener('install', e => e.waitUntil(
   caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting())));
