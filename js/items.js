@@ -129,46 +129,19 @@
     if (b.c !== 't' && b.rate) st.push(it.rate.toFixed(1) + '/s');
     if (it.ammo) st.push(it.ammo + (b.c === 'g' ? ' mag' : ' uses'));
     if (it.extra.length) st.push('+' + it.extra.map(e => EN[e] || e).join(', +'));
-    if (it.sp && it.sp.length && It.SP) st.push('Special: ' + it.sp.map(k => It.SP[k].n).join(', '));
+    if (it.sp && it.sp.length && It.SP) st.push('Special: ' + it.sp.map((k, i) => It.SP[k].n + (It.spCost(it, i) ? ' (-' + It.spCost(it, i) + ')' : '')).join(', '));
     return { d: (b.d + ' ' + it.m.d).trim(), s: st.join(' · ') };
   };
 
-  // ---------- models ----------
+  // ---------- colours of the models (models.js has the shapes, itemlook.js draws them) ----------
   const COL = { k: 0x2a2d33, m: 0x9aa0a8, w: 0x7a4a2a, x: 0x15151a, r: 0xb3261e, g: 0x4e6b3a, o: 0xd9682b, y: 0xe3c341, wh: 0xe8e6e0, f: 0x6f8f9a, bt: 0x3c6b3a, p: 0xe86aa6, pu: 0x3c1f4f, bl: 0x2e6fb2 };
-  const GEO = {}, MATS = {}, MCACHE = {};
-  function geo(t) {
-    if (GEO[t]) return GEO[t];
-    if (t === 'b') GEO.b = new THREE.BoxGeometry(1, 1, 1);
-    if (t === 'c') { GEO.c = new THREE.CylinderGeometry(1, 1, 1, 10); GEO.c.rotateX(Math.PI / 2); }
-    if (t === 'v') GEO.v = new THREE.CylinderGeometry(1, 1, 1, 10);
-    if (t === 's') GEO.s = new THREE.SphereGeometry(1, 10, 8);
-    return GEO[t];
-  }
-  function mat(hex, glow) {
-    const k = hex + (glow ? 'g' : '');
-    if (!MATS[k]) MATS[k] = glow ? new THREE.MeshBasicMaterial({ color: hex }) : new THREE.MeshStandardMaterial({ color: hex, roughness: 0.45, metalness: 0.5 });
-    return MATS[k];
-  }
-  It.model = function (id) {
-    if (!MCACHE[id]) {
-      const it = ITEMS[id], g = new THREE.Group(), acc = it.col.getHex();
-      for (const p of it.b.sh) {
-        const ck = p[7], hex = ck === 'a' || ck === 'e' ? acc : COL[ck];
-        const m = new THREE.Mesh(geo(p[0]), mat(hex, ck === 'e'));
-        m.scale.set(p[1], p[2], p[3]); m.position.set(p[4], p[5], p[6]); m.castShadow = true;
-        g.add(m);
-      }
-      MCACHE[id] = g;
-    }
-    return MCACHE[id].clone();
-  };
 
   // ---------- inventory ----------
   It.slot = id => ({ id, ammo: ITEMS[id].ammo || 0, cd: 0, rl: 0, fuel: 1, modT: 0, c4: [], sp: [0, 0, 0] });
   It.give = function (c, id) {
     if (c.inv.length < 6) { c.inv.push(It.slot(id)); return c.inv.length - 1; }
     const old = c.inv[c.sel];
-    G.world.spawnPickup(old.id, c.pos.clone().add(new V(Math.sin(c.yaw), 0.6, Math.cos(c.yaw))));
+    G.world.tossPickup(old.id, c.pts[6], c.yaw, 2.2);
     c.inv[c.sel] = It.slot(id); return c.sel;
   };
 
@@ -194,7 +167,7 @@
       case 'swap': if (ok && owner && t.kind !== 'remote' && owner.kind !== 'remote') { const a = owner.pos.clone(), b = t.pos.clone(); It.moveChar(owner, b); It.moveChar(t, a); G.fx.sparkle(a, 1, 0xc77dff, 20); G.fx.sparkle(b, 1, 0xc77dff, 20); G.sfx('zap', b, 0.7, 1.5); } break;
       case 'party': G.fx.confetti(p, 30); if (ok) t.st.dance = 4; G.sfx('pop', p, 0.6); break;
       case 'spook': if (ok) t.st.flee = 6; G.fx.smoke(p, 4, 1, 0xd6e4ff); break;
-      case 'gold': if (ok && t.dead && !t.goldDrop) { t.goldDrop = 1; G.world.spawnPickup(It.randomItem(null, 3), t.pts[2].clone().setY(0.6)); G.fx.sparkle(t.pts[1], 1, 0xffc300, 20); } break;
+      case 'gold': if (ok && t.dead && !t.goldDrop) { t.goldDrop = 1; G.world.tossPickup(It.randomItem(null, 3), t.pts[2]); G.fx.sparkle(t.pts[1], 1, 0xffc300, 20); } break;
       case 'chaos': It.applyMod(EFX[Math.floor(Math.random() * EFX.length)], it, owner, p, t, d, pw); break;
       case 'glue': if (ok) t.st.glue = 5; G.fx.puff(p, 0xd4a373, 6); break;
       case 'thunder': It.lightning(p, owner, 40); break;
@@ -683,6 +656,7 @@
     const trigger = b.auto ? held : just;
     if (b.c === 'x' && (b.g === 'jetpack' || b.g === 'wingsuit' || b.g === 'magnet')) { if (held) { It.gadget(c, s, o, d, held, just, true, dt); if (G.net && (G.time - (s.netT || 0)) > 0.1) { s.netT = G.time; G.net.send({ t: 'use', i: s.id, o: arr(o), d: arr(d), h: 1, f: c.kind === 'bot' ? c.id : undefined }); } } return; }
     if (!trigger || s.cd > 0) return;
+    if (b.proj === 'c4' && s.ammo <= 0 && !It.projs.some(q => q.type === 'c4' && q.owner === c)) { remove(c, s); return; }
     if (b.c === 't' && b.proj === 'c4' && It.detonateC4(c) > 0) { s.cd = 0.5; G.sfx('beep', c.pos, 0.8); if (G.net) G.net.send({ t: 'c4' }); if (s.ammo <= 0) remove(c, s); return; }
     if (b.c === 'g' && it.ammo && s.ammo <= 0 && !G.mods.infAmmo) { s.rl = 1.3; G.sfx('reload', c === G.player ? null : c.pos, 0.6); return; }
     const rate = it.rate * (b.c === 'g' ? G.mods.fireRate : 1);

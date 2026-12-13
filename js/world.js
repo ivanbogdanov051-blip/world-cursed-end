@@ -483,7 +483,7 @@
     for (let i = 0; i < 9; i++) tree(G.lerp(x0 + 2, x1 - 2, rng()), G.lerp(z0 + 2, z1 - 2, rng()), 0.9 + rng() * 0.8, rng);
     surf(9);
     for (let i = 0; i < 3; i++) { const x = (x0 + x1) / 2 + 2, z = G.lerp(z0 + 3, z1 - 3, i / 2); inst(W.plain, x, 0.45, z, 0.6, 0.12, 2, 0x6b4a2e); inst(W.plain, x + 0.25, 0.75, z, 0.1, 0.5, 2, 0x6b4a2e); W.addCol(x - 0.3, 0, z - 1, x + 0.3, 0.5, z + 1, null); }
-    W.spawnPickup(G.items.randomItem(rng), new V((x0 + x1) / 2, 0.6, (z0 + z1) / 2));
+    for (let i = 0; i < 5; i++) W.spawnPickup(G.items.randomItem(rng), new V((x0 + x1) / 2 + (i ? (rng() - 0.5) * (x1 - x0) * 0.7 : 0), 0.6, (z0 + z1) / 2 + (i ? (rng() - 0.5) * (z1 - z0) * 0.7 : 0)));
   }
   // ---------- ladders ----------
   // one 3.6 m section: two rails, nine rungs and the brackets into the wall. Local +z points away from the building.
@@ -585,9 +585,9 @@
     for (const p of b.parts) if (p.mesh === W.ladder || p.m.elements[13] > h - 1) { p.roof = true; p.m0 = p.m.clone(); } b.body.part.m0 = b.body.part.m.clone(); b.body.part.roof = false;
     for (const c of b.cols) if (c.miny >= h - 0.01) { c.roof = true; c.y0 = c.miny; c.y1 = c.maxy; }
     W.buildings.push(b);
-    const np = 1 + Math.floor(rng() * 2.6);
+    const np = 2 + Math.floor(rng() * 3.4);
     for (let i = 0; i < np; i++) W.spawnPickup(G.items.randomItem(rng), new V(cx + (rng() - 0.5) * w * 0.35, 0.6, cz + (rng() - 0.5) * d * 0.35));
-    if (rng() < 0.6) W.spawnPickup(G.items.randomItem(rng), new V(cx + (rng() - 0.5) * w * 0.6, h + 0.9, cz + (rng() - 0.5) * d * 0.6)); // loot on the roof
+    for (const f of [0.9, 0.5]) if (rng() < f) W.spawnPickup(G.items.randomItem(rng), new V(cx + (rng() - 0.5) * w * 0.6, h + 0.9, cz + (rng() - 0.5) * d * 0.6)); // loot on the roof
     return b;
   }
 
@@ -756,9 +756,24 @@
   // ---------- pickups ----------
   W.spawnPickup = function (item, pos, vy) {
     let pk = W.pickups.find(p => !p.act);
-    if (!pk) { if (W.pickups.length >= 780) return null; pk = { p: new V() }; W.pickups.push(pk); }
-    pk.item = item; pk.p.copy(pos); pk.vy = vy || 0; pk.act = true; pk.t = Math.random() * 6; pk.age = 0;
+    if (!pk) { if (W.pickups.length >= 1500) return null; pk = { p: new V(), v: new V() }; W.pickups.push(pk); }
+    pk.item = item; pk.p.copy(pos); pk.vy = vy || 0; pk.act = true; pk.t = Math.random() * 6; pk.age = 0; pk.fo = 0; pk.tum = 0; pk.mag = null;
     return pk;
+  };
+  // thrown or dropped: flies in a curve, tumbles and bounces until it lies still
+  W.tossPickup = function (item, pos, yaw, speed) {
+    const pk = W.spawnPickup(item, pos, 4.2 + Math.random() * 1.2); if (!pk) return null; if (yaw == null) yaw = Math.random() * 6.283;
+    const s = speed || 1 + Math.random() * 1.2; pk.v.set(Math.sin(yaw) * s, 0, Math.cos(yaw) * s); pk.tum = 6 + Math.random() * 5; pk.p.y = Math.max(0.65, pk.p.y); return pk;
+  };
+  // one item on open ground, between near and far metres from p
+  const _lp = new V(), _ln = new V();
+  W.streetLoot = function (p, near, far) {
+    for (let i = 0; i < 8; i++) {
+      const a = Math.random() * 6.283, d = G.lerp(near, far, Math.random()); _lp.set(p.x + Math.sin(a) * d, 0.6, p.z + Math.cos(a) * d);
+      if (Math.abs(_lp.x) > W.half || Math.abs(_lp.z) > W.half) continue; _ln.copy(_lp); if (W.sphereCollide(_ln, 0.4, null)) continue;
+      return W.spawnPickup(G.items.randomItem(), _lp);
+    }
+    return null;
   };
   W.nearestPickup = function (pos, r) {
     let best = null, bd = r * r;
@@ -772,7 +787,12 @@
     for (const pk of W.pickups) {
       if (!pk.act) continue;
       pk.t += dt; pk.age += dt;
-      if (pk.vy) {
+      if (pk.tum) {
+        pk.vy -= 14 * dt; const oy = pk.p.y; pk.p.x += pk.v.x * dt; pk.p.y += pk.vy * dt; pk.p.z += pk.v.z * dt; let hit = pk.p.y <= 0.6;
+        if (hit) pk.p.y = 0.6; else if (W.sphereCollide(pk.p, 0.35, null)) { hit = pk.vy < 0 && pk.p.y >= oy - 0.05; if (!hit) { pk.v.x *= -0.3; pk.v.z *= -0.3; } }
+        if (hit) { if (pk.vy < -2.2) { pk.vy *= -0.38; pk.v.multiplyScalar(0.55); pk.tum *= 0.6; if (pk.p.distanceToSquared(cam) < 400) G.sfx('metal', pk.p, 0.12, 1.5); } else pk.vy = pk.tum = 0; }
+        if (pk.age > 6) pk.vy = pk.tum = 0;
+      } else if (pk.vy) {
         pk.p.y += pk.vy * dt;
         if (pk.p.y <= 0.6) { pk.p.y = 0.6; pk.vy = 0; }
         else if (W.sphereCollide(pk.p, 0.35, null)) pk.vy = 0;
@@ -785,9 +805,11 @@
     }
     // respawn loot over time
     W.pkTimer += dt;
-    if (W.pkTimer > 15) {
+    if (W.pkTimer > 5) {
       W.pkTimer = 0;
-      if (n < W.buildings.length * 1.4) for (let i = 0; i < 6; i++) { const b = W.randomBuilding(); if (b) W.spawnPickup(G.items.randomItem(), new V(b.x + (Math.random() - 0.5) * b.w * 0.4, 0.6, b.z + (Math.random() - 0.5) * b.d * 0.4)); if (i < 2 && b) { const r = W.randomBuilding(); if (r) W.spawnPickup(G.items.randomItem(), new V(r.x + (Math.random() - 0.5) * r.w * 0.6, r.h + 0.9, r.z + (Math.random() - 0.5) * r.d * 0.6)); } }
+      // keep the streets around you stocked, the rest of the city fills up by itself
+      const p = G.player; if (p && !p.dead && n < 1300) { let k = 0; for (const pk of W.pickups) if (pk.act && Math.abs(pk.p.x - p.pos.x) < 45 && Math.abs(pk.p.z - p.pos.z) < 45 && pk.p.y < 3) k++; for (let i = 0; k < 30 && i < (W.pickups.full ? 4 : 30); i++, k++) W.streetLoot(p.pos, 12, 42); W.pickups.full = true; }
+      if (n < W.buildings.length * 4) for (let i = 0; i < 6; i++) { const b = W.randomBuilding(); if (b) W.spawnPickup(G.items.randomItem(), new V(b.x + (Math.random() - 0.5) * b.w * 0.4, 0.6, b.z + (Math.random() - 0.5) * b.d * 0.4)); if (i < 2 && b) { const r = W.randomBuilding(); if (r) W.spawnPickup(G.items.randomItem(), new V(r.x + (Math.random() - 0.5) * r.w * 0.6, r.h + 0.9, r.z + (Math.random() - 0.5) * r.d * 0.6)); } }
     }
     // damaged buildings smoke
     for (const b of W.buildings) {

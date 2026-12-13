@@ -38,7 +38,7 @@
     nade: { n: 'Under-barrel grenade', d: 'One grenade on the side.', cd: 5, r: [9, 30], run: (c, it, o, d, R, pw) => { const v = d.clone().multiplyScalar(26); v.y += 2; It.proj('grenade', hand(c), v, c, sub(it, pw * 1.5, 8, { proj: 'grenade', r: 4.5 })); G.sfx('heavy', hand(c), 0.8, 1.3); } },
     swarm: { n: 'Rocket swarm', d: 'Six small rockets that find their own targets.', cd: 9, r: [8, 45], run: (c, it, o, d, R, pw) => { const q = sub(it, pw * 0.8, 6, { proj: 'firework', r: 2.6, n: 'x' }, { trait: 'homing' }); for (let i = 0; i < 6; i++) { const a = R() - 0.5, b = R(); It.after(i * 0.09, () => { if (!ok(c)) return; const v = turned(d, a * 0.9).multiplyScalar(30); v.y += 4 + b * 5; It.proj('firework', hand(c), v, c, q, { safe: true }); G.sfx('whoosh', c.pts[6], 0.5, 1.4); }); } } },
     ringb: { n: 'Bullet ring', d: 'Fires in every direction at once.', cd: 7, r: [0, 10], run: (c, it, o, d, R, pw) => { const q = sub(it, Math.min(it.dmg, pw * 2.2 / 16) * 1.4, it.kb + 3, { pel: 1, twin: 0 }); move(c, 'whirl'); for (let i = 0; i < 16; i++) It.after(i * 0.022, () => { if (!ok(c)) return; const a = i / 16 * TAU; shot(c, q, turned(new V(0, 0.01, 1), a), R); }); } },
-    storm: { n: 'Bullet storm', d: 'Eighteen shots in one second, no reload.', cd: 8, r: [5, 30], run: (c, it, o, d, R, pw) => { const aim = track(c, d), q = sub(it, Math.min(it.dmg, pw * 3.2 / 18), it.kb, { pel: 1, twin: 0 }); for (let i = 0; i < 18; i++) { const a = (R() - 0.5) * 0.09, b = (R() - 0.5) * 0.06; It.after(i * 0.055, () => { if (!ok(c) || c.rag) return; const dir = turned(aim(), a); dir.y += b; shot(c, q, dir.normalize(), R); }); } } },
+    storm: { n: 'Bullet storm', d: 'Eighteen shots in one second.', cd: 8, r: [5, 30], run: (c, it, o, d, R, pw) => { const aim = track(c, d), q = sub(it, Math.min(it.dmg, pw * 3.2 / 18), it.kb, { pel: 1, twin: 0 }); for (let i = 0; i < 18; i++) { const a = (R() - 0.5) * 0.09, b = (R() - 0.5) * 0.06; It.after(i * 0.055, () => { if (!ok(c) || c.rag) return; const dir = turned(aim(), a); dir.y += b; shot(c, q, dir.normalize(), R); }); } } },
     bjump: { n: 'Blast jump', d: 'An explosion at your feet that throws you upwards.', cd: 5, r: [0, 5], run: (c, it, o, d, R, pw, local) => { const p = c.pos.clone().setY(c.pos.y + 0.3); G.fx.explode(p, 4, pw, c, { color: it.col.getHex(), safe: true }); mod(c, it, p, null, d); if (local) { c.vel.set(d.x * 9, 17 * G.mods.jump, d.z * 9); c.onGround = false; c.st.spring = Math.max(c.st.spring || 0, 3); } } },
     // melee
     whirl: { n: 'Whirlwind', d: 'Spins round and hits everyone close by.', cd: 4.5, r: [0, 3], run: (c, it, o, d, R, pw) => { move(c, 'whirl'); G.sfx('whoosh', c.pos, 0.9); for (let k = 0; k < 3; k++) It.after(0.12 + k * 0.17, () => { if (!ok(c)) return; G.sfx('swing', c.pts[6], 0.8, 0.8 + k * 0.15); G.fx.ring(c.pos.clone().setY(c.pos.y + 1), 3.2, it.col.getHex(), 0.25); const q = sub(it, pw * 0.5, k === 2 ? 15 : 3, {}); around(c.pts[1], 3.3 * c.scale, c, t => { _v.subVectors(t.pts[1], c.pts[1]).setY(0).normalize(); hitChar(c, q, t, t.pts[1].clone(), _v.clone(), 1); }); G.phys.impulse(c.pts[1].clone(), 3.4, 9, 2); }); } },
@@ -48,7 +48,7 @@
     toss: { n: 'Boomerang throw', d: 'Throws the weapon, and it flies back.', cd: 5, r: [4, 17], run: (c, it, o, d, R, pw) => { It.act(c, 'throw', a => { a.tossT = G.time + 1.3; It.proj('boomer', hand(a), It.reaim(a, o, d, hand(a)).multiplyScalar(28), a, sub(it, pw * 0.95, 9, { proj: 'toss' }), { free: 1, big: 1.15 }); G.sfx('swing', a.pts[6], 0.8, 0.7); }); } },
     upper: { n: 'Sky launcher', d: 'Knocks people in front high into the air.', cd: 4.5, r: [0, 2.8], run: (c, it, o, d, R, pw) => { It.act(c, 'uppercut', a => { const q = sub(it, pw * 0.9, 2, {}); let n = 0; for (const { o: t } of G.chars.frontTargets(a, 3, false).slice(0, 4)) { if (t.kind === 'remote') continue; n++; hitChar(a, q, t, t.pts[1].clone(), facing(a), 1); G.chars.push(t, _v.set(Math.sin(a.yaw) * 4, 22, Math.cos(a.yaw) * 4), true, 3); G.fx.ring(t.pos, 2.5, it.col.getHex(), 0.4); } G.sfx(n ? 'punch' : 'swing', a.pts[6], 1, 0.7); fx(it, a.pts[6], 16, 0.6); }); } },
     // throwables
-    triple: { n: 'Triple throw', d: 'Three at once, for the price of none.', cd: 6, r: [8, 25], run: (c, it, o, d) => { It.act(c, 'throw', a => { const e = It.reaim(a, o, d, hand(a)); for (let i = -1; i < 2; i++) { const v = turned(e, i * 0.14).multiplyScalar(it.b.ps); v.y += it.b.up == null ? 3.5 : it.b.up; It.proj(it.b.proj, hand(a), v, a, it, { free: 1 }); } G.sfx('swing', a.pts[6], 0.8); }); } },
+    triple: { n: 'Triple throw', d: 'Three at once.', cd: 6, r: [8, 25], run: (c, it, o, d) => { It.act(c, 'throw', a => { const e = It.reaim(a, o, d, hand(a)); for (let i = -1; i < 2; i++) { const v = turned(e, i * 0.14).multiplyScalar(it.b.ps); v.y += it.b.up == null ? 3.5 : it.b.up; It.proj(it.b.proj, hand(a), v, a, it, { free: 1 }); } G.sfx('swing', a.pts[6], 0.8); }); } },
     rain: { n: 'Rain', d: 'Six of them fall where you aim.', cd: 9, r: [9, 40], run: (c, it, o, d, R) => { const p = target(c, o, d, 70); move(c, 'cast'); G.fx.ring(p, 6, it.col.getHex(), 1); G.sfx('beep', p, 0.8, 0.8); const q = sub(it, it.dmg * 0.7, it.kb, {}); for (let i = 0; i < 6; i++) { const a = R() * TAU, s = R() * 5; It.after(0.5 + i * 0.12, () => It.proj(it.b.proj, new V(p.x + Math.cos(a) * s, p.y + 16, p.z + Math.sin(a) * s), new V(0, -14, 0), c, q, { free: 1 })); } } },
     big: { n: 'Giant throw', d: 'The same thing, three times the size.', cd: 8, r: [10, 25], run: (c, it, o, d) => { It.act(c, 'throw', a => { const v = d.clone().multiplyScalar(it.b.ps * 0.9); v.y += 4; const pj = It.proj(it.b.proj, hand(a), v, a, sub(it, it.dmg * 1.8, (it.kb || 4) * 2, { r: (it.b.r || 3) * 1.4 }), { free: 1, big: 3 }); pj.r *= 2; pj.s *= 2; G.sfx('heavy', a.pts[6], 0.7, 0.7); }); } },
     // gadgets
@@ -79,10 +79,22 @@
     if (it.rar > 3) { const ef = [it.m.k, ...it.extra].filter(e => ULT[e]), u = ef.length && R() < 0.6 ? ULT[ef[Math.floor(R() * ef.length)]] : ANY; let k = u[Math.floor(R() * u.length)]; if (k === 'blades' && b.c !== 'm') k = 'lstorm'; it.sp.push(k); }
   }
 
+  // ---------- what they cost ----------
+  // the stronger the attack, the bigger the share of a full magazine (guns) or of all uses (throwables, gadgets) it takes.
+  // Things that never run out, like swords, pay nothing.
+  const COST = { bjump: 0.2, blink: 0.2, nade: 0.25, fan: 0.3, nova: 0.3, over: 0.4, ringb: 0.4, triple: 0.4, swarm: 0.5, big: 0.5, aura: 0.5, storm: 0.6, rain: 0.6, deep: 0.7, breath: 0.7, blades: 0.7, bees: 0.7, lstorm: 0.75, meteor: 0.8, hole: 0.8, quake: 0.8, titan: 0.8 };
+  It.spCost = (it, i) => it.ammo && !(it.b.c === 'g' && G.mods && G.mods.infAmmo) ? Math.max(1, Math.round(it.ammo * (COST[it.sp[i]] || 0.3))) : 0;
+
   // ---------- using them ----------
   It.special = function (c, it, i, o, d, seed, local) { const S = it.sp && SP[it.sp[i]]; if (S && !c.dead && !c.removed) S.run(c, it, o.clone(), d.clone().normalize(), G.mulberry(seed), power(it), local); };
   It.useSpecial = function (c, s, i, o, d) {
     const it = It.ITEMS[s.id], S = SP[it.sp[i]]; if (!S || s.sp[i] > 0 || c.rag || c.dead || c.climb || c.car || c.st.frozen > 0 || (c.act && !S.u && it.b.c !== 'g')) return false;
+    const cost = It.spCost(it, i), gun = it.b.c === 'g';
+    if (cost) {
+      if (s.rl > 0) return false;
+      if (s.ammo < cost) { if (c === G.player) { G.ui.feed(S.n + ' needs ' + cost + (gun ? ' rounds' : cost > 1 ? ' uses' : ' use') + ', ' + Math.max(0, s.ammo) + ' left'); G.sfx('click', null, 0.6); if (gun) { s.rl = 1.3; G.sfx('reload', null, 0.6); } } return false; }
+      s.ammo -= cost; if (s.ammo <= 0) { if (gun) s.rl = 1.3; else if (it.b.proj !== 'c4') It.removeSlot(c, s); }
+    }
     s.sp[i] = S.cd; c.spT = G.time + (S.u ? 2.2 : 1); c.held = s.id; c.emote = -1; const seed = (Math.random() * 1e9) | 0;
     It.special(c, it, i, o, d, seed, true); if (S.u) { G.fx.flash(c.pts[1], it.col.getHex(), 8, 16, 0.4); fx(it, c.pts[1], 24, 0.9); }
     if (G.net) G.net.send({ t: 'use', i: s.id, x: i, o: X.arr(o), d: X.arr(d), s: seed, f: c.kind === 'bot' ? c.id : undefined });

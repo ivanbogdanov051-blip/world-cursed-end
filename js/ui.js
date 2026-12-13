@@ -135,7 +135,7 @@
         return `<div data-s="${i}" class="${i === p.sel ? 'on' : ''}"><em>${i + 1}</em><b>${esc(it.name)}</b><span style="font-size:10px;color:#cbbfb3">${am}</span><i style="background:${rc}"></i></div>`;
       }).join('');
       const cur = p.inv[p.sel];
-      if (cur) { const it = G.items.ITEMS[cur.id]; $('iname').innerHTML = `<span style="color:${G.items.RAR[it.rar].c}">${esc(it.name)}</span>`; $('spec').innerHTML = it.sp.map((k, i) => `<button data-i="${i}" class="${cur.sp[i] > 0 ? 'cd' : ''}"><kbd class="${cur.sp[i] > 0 ? 't' : ''}">${cur.sp[i] > 0 ? Math.ceil(cur.sp[i]) : G.items.KEYS[i][1]}</kbd>${esc(G.items.SP[k].n)}</button>`).join(''); }
+      if (cur) { const it = G.items.ITEMS[cur.id]; $('iname').innerHTML = `<span style="color:${G.items.RAR[it.rar].c}">${esc(it.name)}</span>`; $('spec').innerHTML = it.sp.map((k, i) => { const n = G.items.spCost(it, i); return `<button data-i="${i}" class="${cur.sp[i] > 0 || n > cur.ammo ? 'cd' : ''}"><kbd class="${cur.sp[i] > 0 ? 't' : ''}">${cur.sp[i] > 0 ? Math.ceil(cur.sp[i]) : G.items.KEYS[i][1]}</kbd>${esc(G.items.SP[k].n)}${n ? `<u title="Uses ${n}">-${n}</u>` : ''}</button>`; }).join(''); }
       else $('spec').innerHTML = '', $('iname').textContent = p.inv.length ? '' : 'Empty hands. Explore buildings for loot.';
     }
     // prompt

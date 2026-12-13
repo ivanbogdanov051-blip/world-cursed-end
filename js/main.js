@@ -91,7 +91,7 @@
   Gm.doAct = k => { const p = G.player; if (!p || p.dead || p.rag || p.climb) return; p.yaw = Gm.camYaw; G.chars.act(p, k); };
   Gm.toggleView = () => { Gm.fp = !Gm.fp; try { localStorage.setItem('wce_fp', Gm.fp ? '1' : '0'); } catch (e) { } G.ui.feed(Gm.fp ? 'First person view' : 'Third person view'); };
   Gm.sendChat = t => { G.ui.chat(Gm.name, t, '#' + G.player.col[1].getHexString()); G.net.chat(t); G.sfx('chat', null, 0.5); };
-  Gm.gift = id => { const p = G.player; if (p) G.world.spawnPickup(id, p.pos.clone().add(new V(Math.sin(p.yaw) * 1.3, 0.6, Math.cos(p.yaw) * 1.3)), 3); };
+  Gm.gift = id => { const p = G.player; if (p) G.world.tossPickup(id, p.pos.clone().add(new V(Math.sin(p.yaw) * 0.6, 1, Math.cos(p.yaw) * 0.6)), p.yaw, 1.6); };
   Gm.recoil = a => { Gm.recoilV += a; };
 
   function onKey(e) {
@@ -172,7 +172,7 @@
       const pe = !document.getElementById('pemote').hidden;
       for (let i = 1; i <= 9; i++) if (I.just('Digit' + i)) { if (pe) { Gm.emote(i - 1); G.ui.closePanels(); } else if (p.inv[i - 1]) p.sel = i - 1; }
       if (I.wheel && p.inv.length) p.sel = (p.sel + Math.sign(I.wheel) + p.inv.length) % p.inv.length;
-      if (I.just('KeyQ') && cur) { G.world.spawnPickup(cur.id, p.pos.clone().add(new V(Math.sin(p.yaw) * 1.2, 0.6, Math.cos(p.yaw) * 1.2))); G.items.removeSlot(p, cur); }
+      if (I.just('KeyQ') && cur) { G.world.tossPickup(cur.id, p.pts[6], p.yaw, 2.6); G.items.removeSlot(p, cur); }
       if (I.just('KeyR') && cur && it.b.c === 'g' && it.ammo && cur.ammo < it.ammo && cur.rl <= 0) { cur.rl = 1.3; G.sfx('reload', null, 0.6); }
       if (I.just('KeyF')) Gm.doAct('kick');
       if (I.just('KeyG')) Gm.doAct('push');
@@ -183,7 +183,7 @@
     Gm.nearCar = !p.dead && !p.rag && !p.climb && !Gm.nearPk ? G.phys.nearCar(p) : null;
     if (I.just('KeyE') && Gm.nearCar) { G.phys.enterCar(p, Gm.nearCar); Gm.lookT = 0; }
     else if (I.just('KeyE') && Gm.nearPk) {
-      const pk = Gm.nearPk; pk.act = false;
+      const pk = Gm.nearPk; pk.act = false; G.look.grab(pk, p);
       const slot = G.items.give(p, pk.item); p.sel = slot; Gm.discover(pk.item);
       const itp = G.items.ITEMS[pk.item];
       G.sfx('pick', null, 0.7); G.fx.sparkle(pk.p, 0.5, G.items.RAR[itp.rar].c, 10);

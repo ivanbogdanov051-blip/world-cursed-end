@@ -345,8 +345,8 @@
     if (c.kind === 'bot') { G.bots.onDeath(c, src); return; }
     if (c.team === 'enemy') {
       if (src === G.player || (src && src.owner === G.player)) G.game.addScore(c.type === 'titan' ? 50 : c.type === 'brute' ? 10 : 1);
-      if (Math.random() < (c.type === 'titan' ? 1 : c.type === 'brute' ? 0.7 : 0.18)) G.world.spawnPickup(G.items.randomItem(null, c.type === 'titan' ? 4 : c.type === 'brute' ? 2 : 0), c.pts[2].clone().setY(0.6));
-      if (opt && opt.gold) for (let i = 0; i < 2; i++) G.world.spawnPickup(G.items.randomItem(null, 3), c.pts[2].clone().setY(0.6).add(new V(Math.random() - 0.5, 0, Math.random() - 0.5)));
+      if (Math.random() < (c.type === 'titan' ? 1 : c.type === 'brute' ? 1 : 0.4)) G.world.tossPickup(G.items.randomItem(null, c.type === 'titan' ? 4 : c.type === 'brute' ? 2 : 0), c.pts[2]);
+      if (opt && opt.gold) for (let i = 0; i < 2; i++) G.world.tossPickup(G.items.randomItem(null, 3), c.pts[2]);
     }
   };
   C.explosion = function (p, r, dmg, owner, opt) {
@@ -809,7 +809,7 @@
       vD.subVectors(P[h], P[sh]); const d = vD.length() || 1e-3, m = (UA + FA - 0.01) * s; vD.divideScalar(d); if (d > m) P[sh].copy(P[h]).addScaledVector(vD, -m);
       const dd = Math.min(d, m), x = dd / 2, y = Math.sqrt(Math.max(0, UA * FA * s * s - x * x)); vE.copy(vU).multiplyScalar(-1).addScaledVector(vR, side * 0.5); vE.addScaledVector(vD, -vE.dot(vD)).normalize(); P[e].copy(P[sh]).addScaledVector(vD, x).addScaledVector(vE, y);
     };
-    const sx = G.lerp(0.23, 0.0, aim), sy = G.lerp(-0.3, -0.27, aim);
+    const sx = G.lerp(0.23, 0.0, aim), sy = G.lerp(-0.3, -0.27, aim) - G.look.dip(c) * 0.05;
     if (gun) { hand(6, 5, 12, sx, sy, 0.6, 1); hand(4, 3, 11, sx - 0.1, sy - 0.09, 0.56, -1); } else hand(6, 5, 12, 0.27, -0.24, 0.48, 1);
     return P;
   }
@@ -872,7 +872,7 @@
         else if (fpv && c._vm > 0.5) tA.set(0.12, 0.8, -0.62).applyQuaternion(G.camera.quaternion);
         else tA.subVectors(P[6], P[5]).normalize().addScaledVector(tUp, 0.8).normalize();
         c.model.lookAt(tA.add(P[6]));
-        c.model.scale.setScalar(s);
+        c.model.scale.setScalar(s); G.look.hold(c, fpv && c._vm > 0.5);
       } else if (c.model) { G.scene.remove(c.model); c.model = null; }
     }
     C.boxM.count = bi; C.eyeM.count = ei;

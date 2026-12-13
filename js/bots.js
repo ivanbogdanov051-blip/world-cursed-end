@@ -237,7 +237,7 @@
     if (P.k === 'walk') { if (go(c, P.p, 2.5, dt)) b.plan = null; c.wantSpeed = 0.8; }
     else if (P.k === 'loot') {
       if (!P.pk.act) b.plan = null;
-      else if (go(c, P.pk.p, 1.4, dt)) { const it = G.items.ITEMS[P.pk.item]; P.pk.act = false; b.plan = null; G.sfx('pick', c.pos, 0.6); if (c.inv.length > 5) c.inv.splice(Math.floor(R() * 5), 1); c.sel = G.items.give(c, it.id); if (it.rar > 2) quip(c, ['Ooh, a ' + it.name + '!'], 30); }
+      else if (go(c, P.pk.p, 1.4, dt)) { const it = G.items.ITEMS[P.pk.item]; P.pk.act = false; G.look.grab(P.pk, c); b.plan = null; G.sfx('pick', c.pos, 0.6); if (c.inv.length > 5) c.inv.splice(Math.floor(R() * 5), 1); c.sel = G.items.give(c, it.id); if (it.rar > 2) quip(c, ['Ooh, a ' + it.name + '!'], 30); }
     }
     else if (P.k === 'emote') { if (!P.on && c.onGround) { P.on = true; C.startEmote(c, C.emoteId(P.i)); } }
     else if (P.k === 'act') { // walk up to somebody, then do it
