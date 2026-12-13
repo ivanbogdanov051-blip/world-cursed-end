@@ -149,6 +149,11 @@
     swipe: { d: 0.7, h: 0.35, r: 1.4, p: k => arm(1, 0.3, 1.5, 0.3, G.lerp(0.5, -0.2, k), G.lerp(1.7, 1.0, k), 0.6) },
     stomp: { d: 1.0, h: 0.55, r: 6, p: k => { const e = env(k); leg(1, 0.12, 0.53 + 0.4 * e, 0.2 * e, 0.12, 0.08 + 0.6 * e, 0.3 * e); } },
     swing: { d: 0.42, h: 0.17, r: 2.2, p: k => arm(1, 0.32, 1.45, 0.1 + 0.2 * k, G.lerp(0.45, -0.25, k), G.lerp(1.85, 1.1, k), G.lerp(0.1, 0.7, Math.sin(k * Math.PI))) },
+    swing2: { d: 0.42, h: 0.17, r: 2.2, p: k => arm(1, 0.36, 1.35, 0.1 + 0.2 * k, G.lerp(-0.25, 0.62, k), G.lerp(1.5, 1.15, k), G.lerp(0.25, 0.6, Math.sin(k * Math.PI))) },
+    stab: { d: 0.36, h: 0.14, r: 2.4, p: k => { const e = snap(k, 0.4), u = Math.max(0, e); arm(1, 0.3, 1.2, 0.05 + 0.25 * e, 0.18 - 0.1 * u, 1.2 + 0.1 * u, 0.25 + 0.5 * e); lean(0.2 * e); leg(0, 0.1, 0.45, 0.1 + 0.2 * u, 0.12, 0.08, 0.35 * u); } },
+    whirl: { d: 0.72, h: 0.12, r: 3, round: 1, p: (k, c, q) => { q.ry = 12.5664 * (k * k * (3 - 2 * k)); const e = Math.sin(Math.min(1, k * 1.1) * Math.PI); arm(1, 0.45, 1.3, 0.1, 0.5 + 0.22 * e, 1.25, 0.12); arm(0, 0.45, 1.35, 0, 0.5 + 0.2 * e, 1.3, 0); sink(0.12 * e); } },
+    smash: { d: 0.8, h: 0.42, r: 5, round: 1, p: (k, c, q) => { const u = G.clamp(k / 0.35, 0, 1), o = G.clamp((k - 0.4) / 0.14, 0, 1), r = G.clamp((k - 0.75) / 0.25, 0, 1); q.dy = 0.55 * Math.sin(Math.min(1, k / 0.55) * Math.PI); for (let i = 0; i < 2; i++) arm(i, 0.3, G.lerp(1.6, 1.15, o), 0.15, 0.1, G.lerp(1.3 + 0.75 * u, 0.6 + 0.5 * r, o), G.lerp(0.2 - 0.25 * u, 0.6, o)); sink(0.35 * o * (1 - r)); lean((0.65 * o - 0.2 * u) * (1 - r)); } },
+    cast: { d: 0.6, h: 0.22, r: 0, p: k => { const e = env(k); arm(0, 0.42, 1.5, 0.1, 0.4, 1.4 + 0.55 * e, 0.2); arm(1, 0.36, 1.55, 0.12, 0.22, 1.3 + 0.75 * e, 0.25); lean(-0.12 * e); } },
     throw: { d: 0.5, h: 0.2, r: 0, p: k => arm(1, 0.3, 1.55, G.lerp(-0.2, 0.3, k), 0.3, G.lerp(1.85, 1.4, k), G.lerp(-0.3, 0.6, k)) },
     use: { d: 0.35, h: 0.1, r: 0, p: k => arm(1, 0.25, 1.3, 0.25, 0.15, 1.35, 0.5) }
   };
@@ -351,6 +356,7 @@
       const d = c.pts[1].distanceTo(p); if (d > R) continue;
       const k = 1 - d / R;
       if (opt && opt.friendly && (c.team === 'player' || c.team === 'ally')) continue;
+      if (opt && opt.safe && c === owner) continue;
       _v.subVectors(c.pts[1], p).normalize();
       C.damage(c, dmg * Math.min(1, k * 1.4), owner, opt);
       _v.multiplyScalar((10 + r * 2) * k); _v.y += (5 + r) * k;
@@ -358,9 +364,9 @@
       if (opt && opt.ignite) c.st.burn = Math.max(c.st.burn, 3);
     }
   };
-  C.areaHit = function (p, r, dmg, owner, kb, rag) {
+  C.areaHit = function (p, r, dmg, owner, kb, rag, safe) {
     for (const c of C.list) {
-      if (c.removed) continue;
+      if (c.removed || (safe && c === owner)) continue;
       const d = c.pts[1].distanceTo(p); if (d > r) continue;
       const k = 1 - d / r;
       C.damage(c, dmg * k, owner);
@@ -450,7 +456,7 @@
       if (k === 'spinkick') G.sfx('swing', c.pts[6], 0.9, 0.8);
     }
     if (k === 'tackle') { const f = c.scale * (9 + Math.min(run, 14) * 0.4); c.vel.x += Math.sin(c.yaw) * f; c.vel.z += Math.cos(c.yaw) * f; c.vel.y += 2.5; }
-    if (k === 'swing' || k === 'kick' || k === 'slap' || k === 'uppercut') G.sfx('swing', c.pts[6], 0.6);
+    if (k === 'swing' || k === 'swing2' || k === 'stab' || k === 'whirl' || k === 'kick' || k === 'slap' || k === 'uppercut') G.sfx('swing', c.pts[6], 0.6);
     return true;
   };
   function frontTargets(c, range, all, round, high) {
@@ -858,7 +864,7 @@
       // held item model
       if (c.held != null && !c.dead) {
         if (!c.model || c.modelId !== c.held) { if (c.model) G.scene.remove(c.model); c.model = G.items.model(c.held); c.modelId = c.held; G.scene.add(c.model); }
-        c.model.visible = true;
+        c.model.visible = !(c.tossT > G.time); // thrown away for a moment
         c.model.position.copy(P[6]);
         const it = G.items.ITEMS[c.held]; if (fpv && c._vm > 0.5 && it.b.c === 'g') c.model.position.addScaledVector(vU, 0.075 * s).addScaledVector(vF, 0.06 * s); // sits on top of the fist
         if (fpv && c._vm > 0.5 && (it.b.c === 'g' || it.b.c === 'x')) G.camera.getWorldDirection(tA);

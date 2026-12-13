@@ -126,7 +126,7 @@
     if (sk !== stackSig) { stackSig = sk; $('stack').innerHTML = act.length ? `<h4>Chaos stack ${act.length}<span>score x${act.length}</span></h4>` + act.map(e => `<div style="--c:${e.ev.tone < 0 ? '#ff6b5b' : e.ev.tone > 0 ? '#8ef0a6' : '#d0a8ff'}"><span>${esc(e.ev.n)}</span><i></i></div>`).reverse().join('') : ''; }
     const bars = $('stack').querySelectorAll('i'); for (let i = 0; i < bars.length; i++) { const e = act[act.length - 1 - i]; if (e) bars[i].style.transform = 'scaleX(' + Math.max(0, 1 - e.t / e.dur).toFixed(3) + ')'; }
     // hotbar
-    const sig = p.inv.map(s => s.id + ':' + s.ammo + ':' + (s.rl > 0 ? 1 : 0) + ':' + Math.round(s.fuel * 10)).join(',') + '|' + p.sel;
+    const sig = p.inv.map(s => s.id + ':' + s.ammo + ':' + (s.rl > 0 ? 1 : 0) + ':' + Math.round(s.fuel * 10)).join(',') + '|' + p.sel + '|' + (p.inv[p.sel] ? p.inv[p.sel].sp.map(x => Math.max(0, Math.ceil(x))) : '');
     if (sig !== barSig) {
       barSig = sig;
       $('bar').innerHTML = p.inv.map((s, i) => {
@@ -135,8 +135,8 @@
         return `<div data-s="${i}" class="${i === p.sel ? 'on' : ''}"><em>${i + 1}</em><b>${esc(it.name)}</b><span style="font-size:10px;color:#cbbfb3">${am}</span><i style="background:${rc}"></i></div>`;
       }).join('');
       const cur = p.inv[p.sel];
-      if (cur) { const it = G.items.ITEMS[cur.id]; $('iname').innerHTML = `<span style="color:${G.items.RAR[it.rar].c}">${esc(it.name)}</span>`; }
-      else $('iname').textContent = p.inv.length ? '' : 'Empty hands. Explore buildings for loot.';
+      if (cur) { const it = G.items.ITEMS[cur.id]; $('iname').innerHTML = `<span style="color:${G.items.RAR[it.rar].c}">${esc(it.name)}</span>`; $('spec').innerHTML = it.sp.map((k, i) => `<button data-i="${i}" class="${cur.sp[i] > 0 ? 'cd' : ''}"><kbd class="${cur.sp[i] > 0 ? 't' : ''}">${cur.sp[i] > 0 ? Math.ceil(cur.sp[i]) : G.items.KEYS[i][1]}</kbd>${esc(G.items.SP[k].n)}</button>`).join(''); }
+      else $('spec').innerHTML = '', $('iname').textContent = p.inv.length ? '' : 'Empty hands. Explore buildings for loot.';
     }
     // prompt
     const pk = G.game.nearPk;
@@ -202,7 +202,7 @@
     const cv = $('c');
     const onStart = e => {
       for (const t of e.changedTouches) {
-        if (t.target.closest && (t.target.closest('.btn') || t.target.closest('#bar') || t.target.closest('.pan') || t.target.closest('#chatin'))) continue;
+        if (t.target.closest && (t.target.closest('.btn') || t.target.closest('#bar') || t.target.closest('#spec') || t.target.closest('.pan') || t.target.closest('#chatin'))) continue;
         if (t.clientX < innerWidth * 0.42 && jId === null) { jId = t.identifier; jx = t.clientX; jy = t.clientY; joy.style.display = 'block'; joy.style.left = (jx - 60) + 'px'; joy.style.top = (jy - 60) + 'px'; knob.style.transform = ''; }
         else if (lId === null) { lId = t.identifier; lx = t.clientX; ly = t.clientY; }
       }
@@ -227,6 +227,7 @@
     hold('tfire', () => { I.fire = true; I.fireJust = true; }, () => { I.fire = false; });
     hold('tjump', () => { I.tJump = true; I.tJumpJust = true; }, () => { I.tJump = false; });
     hold('tuse', () => I.pressed.add('KeyE'));
+    $('spec').addEventListener('touchstart', e => { const b = e.target.closest('button'); if (b) { e.preventDefault(); I.pressed.add(G.items.KEYS[b.dataset.i][0]); } }, { passive: false });
     document.querySelectorAll('#trow .btn').forEach(b => b.addEventListener('touchstart', e => {
       e.preventDefault(); const k = b.dataset.k;
       if (k === 'kick' || k === 'push' || k === 'hold') G.game.doAct(k);

@@ -288,7 +288,6 @@
     W.waterMat = worldMat(new THREE.MeshStandardMaterial({ color: 0x1a5063, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.86 }), `
       vec2 q = vWP.xz; float t = uTime; vec2 n = vec2(nn(q*0.7+t*0.6)-nn(q*0.7+vec2(0.4,0.0)+t*0.6), nn(q*0.7+t*0.6)-nn(q*0.7+vec2(0.0,0.4)+t*0.6))*0.7+vec2(nn(q*2.6-t*1.1)-0.5, nn(q*2.6+7.0-t*1.1)-0.5)*0.16;
       normal = normalize(normal + (viewMatrix*vec4(n.x,0.0,n.y,0.0)).xyz); diffuseColor.rgb *= 0.8+0.5*nn(q*0.3);`);
-    W.pkMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.35, metalness: 0.2, emissive: 0x222222 });
   }
 
   W.initMats = initMats;
@@ -392,7 +391,6 @@
     W.lamp = add(G.mkInst(W.box, W.lampMat, 700, false));
     W.sign = add(G.mkSurf(W.box, W.signMat, 400, false));
     W.sig = add(G.mkInst(W.sigG || (W.sigG = new THREE.SphereGeometry(0.5, 10, 8)), W.sigMat || (W.sigMat = new THREE.MeshBasicMaterial({ color: 0xffffff })), 800, false));
-    W.pk = add(G.mkInst(new THREE.OctahedronGeometry(0.17), W.pkMat, 800, false));
 
     for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
       const x0 = -half + i * B, z0 = -half + j * B;
@@ -770,7 +768,7 @@
   const RCOL = [];
   W.update = function (dt) {
     if (!RCOL.length) for (const r of G.items.RAR) RCOL.push(new THREE.Color(r.c));
-    let n = 0; const cam = G.camera.position;
+    let n = 0; const cam = G.camera.position; // itemlook.js draws them
     for (const pk of W.pickups) {
       if (!pk.act) continue;
       pk.t += dt; pk.age += dt;
@@ -782,14 +780,9 @@
       if (G.mods.water > pk.p.y - 0.3) pk.p.y = Math.min(pk.p.y + dt * 2, G.mods.water + 0.3);
       if (pk.mag) { pk.p.lerp(pk.mag, Math.min(1, dt * 4)); pk.mag = null; }
       const it = G.items.ITEMS[pk.item]; const rar = it.rar;
-      _q.setFromAxisAngle(G.UP, pk.t * 1.8);
-      const s = 0.8 + rar * 0.12;
-      _m.compose(_p.set(pk.p.x, pk.p.y + Math.sin(pk.t * 2.5) * 0.12, pk.p.z), _q, _s.set(s, s * 1.3, s));
-      W.pk.setMatrixAt(n, _m); W.pk.setColorAt(n, RCOL[rar]);
       n++;
       if (rar >= 2 && Math.random() < dt * (1 + rar) && pk.p.distanceToSquared(cam) < 2500) G.fx.glint(pk.p, RCOL[rar]);
     }
-    W.pk.count = n; W.pk.instanceMatrix.needsUpdate = true; if (W.pk.instanceColor) W.pk.instanceColor.needsUpdate = true;
     // respawn loot over time
     W.pkTimer += dt;
     if (W.pkTimer > 15) {

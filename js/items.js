@@ -94,6 +94,7 @@
     { n: 'Mythic', k: 'mythic', col: '#ff4d6d', t: 5, d: 'Huge stats plus two bonus effects.' }
   ];
   const EFX = ['fire', 'ice', 'shock', 'toxic', 'boom', 'grav', 'repel', 'bounce', 'vamp', 'rag', 'launch', 'tiny', 'grow', 'party', 'spook', 'glue', 'thunder'];
+  const EN = { ice: 'freeze', shock: 'lightning arcs', toxic: 'poison', boom: 'explosions', grav: 'black hole', repel: 'shockwave', bounce: 'bounce', vamp: 'healing', rag: 'ragdoll', tiny: 'shrink', grow: 'growth', party: 'dancing', spook: 'fear', thunder: 'thunder', gold: 'loot' };
   const ITEMS = It.ITEMS = [];
   const BYR = [[], [], [], [], [], []];
   for (let mi = 0; mi < M.length; mi++) for (let bi = 0; bi < B.length; bi++) {
@@ -110,6 +111,8 @@
     ITEMS.push(it); BYR[rar].push(id);
   }
   It.count = ITEMS.length;
+  // a trait works on the shot itself (split, homing, bounce); it comes from the mod or, for arsenal items, from the item
+  const has = (it, k) => it.m.k === k || it.trait === k;
   It.byName = (n, mod) => ITEMS.find(i => i.b.n === n && i.m.k === (mod || 'none')).id;
   const W8 = [40, 28, 17, 9, 4.5, 1.5];
   It.randomItem = function (rng, minR) {
@@ -122,10 +125,11 @@
   It.describe = function (id) {
     const it = ITEMS[id], b = it.b;
     const st = [];
-    if (it.dmg) st.push(Math.round(it.dmg) + (b.pel ? '×' + b.pel * (it.m.k === 'split' ? 3 : 1) : '') + ' dmg');
+    if (it.dmg) st.push(Math.round(it.dmg) + (b.pel ? '×' + b.pel * (has(it, 'split') ? 3 : 1) : '') + ' dmg');
     if (b.c !== 't' && b.rate) st.push(it.rate.toFixed(1) + '/s');
     if (it.ammo) st.push(it.ammo + (b.c === 'g' ? ' mag' : ' uses'));
-    if (it.extra.length) st.push('+' + it.extra.join(', +'));
+    if (it.extra.length) st.push('+' + it.extra.map(e => EN[e] || e).join(', +'));
+    if (it.sp && it.sp.length && It.SP) st.push('Special: ' + it.sp.map(k => It.SP[k].n).join(', '));
     return { d: (b.d + ' ' + it.m.d).trim(), s: st.join(' · ') };
   };
 
@@ -160,7 +164,7 @@
   };
 
   // ---------- inventory ----------
-  It.slot = id => ({ id, ammo: ITEMS[id].ammo || 0, cd: 0, rl: 0, fuel: 1, modT: 0, c4: [] });
+  It.slot = id => ({ id, ammo: ITEMS[id].ammo || 0, cd: 0, rl: 0, fuel: 1, modT: 0, c4: [], sp: [0, 0, 0] });
   It.give = function (c, id) {
     if (c.inv.length < 6) { c.inv.push(It.slot(id)); return c.inv.length - 1; }
     const old = c.inv[c.sel];
@@ -178,9 +182,9 @@
       case 'ice': if (ok) t.st.frozen = 2.5; G.fx.spark(p, 12, 0xbfefff, 5); G.fx.puff(p, 0xdff6ff, 6); G.sfx('zap', p, 0.4, 2); break;
       case 'shock': { let from = p.clone(); const hit = new Set([owner, t]); for (let i = 0; i < 3; i++) { const n = G.chars.nearest(from, 9, o => !hit.has(o) && !o.dead && (!owner || G.chars.hostile(owner, o))); if (!n) break; G.fx.bolt(from, n.pts[1], 0xb9a0ff); G.chars.damage(n, it.dmg * 0.4 + 6, owner); n.st.stun = 0.6; hit.add(n); from = n.pts[1].clone(); } G.sfx('zap', p, 0.8); break; }
       case 'toxic': G.fx.zone('poison', p, 2.6, 5, 12, owner); break;
-      case 'boom': G.fx.explode(p.clone(), 2.8 * pw, 30 * pw, owner, { color: 0xff5030 }); break;
+      case 'boom': G.fx.explode(p.clone(), 2.8 * pw, 30 * pw, owner, { color: 0xff5030, safe: it.b.c === 'm' }); break;
       case 'grav': It.deploy('sing', p.clone(), owner, it, { t: 2.5, r: 10 }); break;
-      case 'repel': G.chars.areaHit(p, 5, 0, owner, 16, true); G.phys.impulse(p, 6, 20, 6); G.fx.ring(p, 6, 0x5ce1e6, 0.4); G.sfx('whoosh', p, 0.8); break;
+      case 'repel': G.chars.areaHit(p, 5, 0, owner, 16, true, it.b.c === 'm'); G.phys.impulse(p, 6, 20, 6); G.fx.ring(p, 6, 0x5ce1e6, 0.4); G.sfx('whoosh', p, 0.8); break;
       case 'bounce': if (ok) G.chars.push(t, _v.set(0, 12, 0), true, 1.5); break;
       case 'vamp': if (owner && it.dmg) G.chars.heal(owner, it.dmg * 0.33); break;
       case 'rag': if (ok) G.chars.push(t, _v.set((d ? d.x : 0) * 3, 3, (d ? d.z : 0) * 3), true, 2.5); break;
@@ -194,7 +198,7 @@
       case 'chaos': It.applyMod(EFX[Math.floor(Math.random() * EFX.length)], it, owner, p, t, d, pw); break;
       case 'glue': if (ok) t.st.glue = 5; G.fx.puff(p, 0xd4a373, 6); break;
       case 'thunder': It.lightning(p, owner, 40); break;
-      case 'mythic': for (const e of it.extra) It.applyMod(e, it, owner, p, t, d, pw); break;
+      case 'uniq': case 'mythic': for (const e of it.extra) It.applyMod(e, it, owner, p, t, d, pw); break;
     }
   };
   It.moveChar = function (c, p) {
@@ -270,37 +274,56 @@
   }
 
   // ---------- firing ----------
-  It.fire = function (c, id, o, d, seed, local) {
-    const it = ITEMS[id], b = it.b, m = it.m, rng = G.mulberry(seed);
-    const muzzle = c.pts[6].clone().addScaledVector(d, (b.len || 0.4) * c.scale);
-    if (b.c === 'g') {
+  function shot(c, it, d, rng) {
+    const b = it.b, split = has(it, 'split'), muzzle = c.pts[6].clone().addScaledVector(d, (b.len || 0.4) * c.scale);
+    {
       G.sfx(b.snd || 'shot', muzzle, 0.9, 0.9 + rng() * 0.2);
       if (!b.proj || b.proj !== 'flame') G.fx.muzzle(muzzle, d, b.beam ? it.col.getHex() : 0xffc46b);
-      const pel = (b.pel || 1) * (m.k === 'split' ? 3 : 1), spread = (b.spr || 0) + (m.k === 'split' ? 0.05 : 0);
+      const pel = (b.pel || 1) * (split ? 3 : 1), spread = (b.spr || 0) + (split ? 0.05 : 0), mz = muzzle.clone();
       for (let i = 0; i < pel; i++) {
         const dir = d.clone(); dir.x += (rng() - 0.5) * 2 * spread; dir.y += (rng() - 0.5) * 2 * spread; dir.z += (rng() - 0.5) * 2 * spread; dir.normalize();
-        if (m.k === 'homing' && !b.proj) { const t = homing(c, muzzle, dir, 0.03); if (t) dir.subVectors(t.pts[1], muzzle).normalize(); }
+        if (b.twin) { const s = i % 2 ? 0.14 : -0.14; muzzle.set(mz.x + d.z * s, mz.y, mz.z - d.x * s); }
+        if (has(it, 'homing') && !b.proj) { const t = homing(c, muzzle, dir, 0.03); if (t) dir.subVectors(t.pts[1], muzzle).normalize(); }
         if (b.proj) It.proj(b.proj, muzzle, dir.multiplyScalar(b.ps * (b.proj === 'flame' ? 1 + rng() * 0.3 : 1)), c, it);
+        else if (b.gf) It.GF[b.gf](c, it, muzzle, dir, rng);
         else if (b.chain) tesla(c, it, muzzle, dir);
         else if (b.cone) blower(c, it, muzzle, dir);
         else hitscan(c, it, muzzle, dir);
       }
-      if (c === G.player) G.game.recoil(Math.min(0.06, (it.kb || 2) * 0.004 + it.dmg * 0.0003));
+      if (c === G.player && !it.calm) G.game.recoil(Math.min(0.06, (it.kb || 2) * 0.004 + it.dmg * 0.0003));
+    }
+  }
+  // play a move and run fn when it lands. Other players' moves are drawn from their network state, so here only the timing is kept.
+  It.act = function (c, k, fn) {
+    if (c.kind === 'remote') It.after(G.chars.ACTS[k].h, () => { if (!c.removed) fn(c); });
+    else if (!G.chars.act(c, k, fn)) fn(c);
+  };
+  // the hand moves while throwing: find what was aimed at (from o along d), and aim there again from p
+  It.reaim = function (c, o, d, p) {
+    const t = G.world.raycast(o, d, 45, _rc, true) ? _rc.t : 45, h = G.chars.rayChars(o, d, t, c, _hc), k = Math.max(3, h ? h.t : t);
+    return new V().copy(o).addScaledVector(d, k).sub(p).normalize();
+  };
+  It.fire = function (c, id, o, d, seed, local) {
+    const it = ITEMS[id], b = it.b;
+    if (b.c === 'g') {
+      shot(c, it, d, G.mulberry(seed));
+      for (let i = 1; i < (b.burst || 1); i++) { const dd = d.clone(); It.after(i * 0.07, () => { if (!c.removed && !c.dead) shot(c, it, dd, G.mulberry(seed + i)); }); }
     } else if (b.c === 't') {
+      o = o.clone(); d = d.clone();
       const cb = a => {
-        const p = a.pts[6].clone(); const v = d.clone().multiplyScalar(b.ps * Math.sqrt(a.scale)); v.y += 3.5;
+        const p = a.pts[6].clone(), v = (b.up == null ? d.clone() : It.reaim(a, o, d, p)).multiplyScalar(b.ps * Math.sqrt(a.scale)); v.y += b.up == null ? 3.5 : b.up;
         It.proj(b.proj, p, v, a, it); G.sfx('swing', p, 0.6);
       };
-      if (!G.chars.act(c, 'throw', cb)) cb(c);
+      It.act(c, 'throw', cb);
     } else if (b.c === 'm') {
       if (b.saw) { sawHit(c, it, d); return; }
-      if (!G.chars.act(c, 'swing', a => meleeHit(a, it, d))) meleeHit(c, it, d);
+      It.act(c, b.sty === 'stab' ? 'stab' : (c.swN = (c.swN || 0) + 1) % 2 ? 'swing' : 'swing2', a => meleeHit(a, it, d));
     }
   };
   function meleeHit(a, it, d) {
     const b = it.b, ts = G.chars.frontTargets(a, (b.rng || 2.2) / Math.max(1, a.scale) * Math.max(1, a.scale), false);
     let any = false; const fx = Math.sin(a.yaw), fz = Math.cos(a.yaw); _v3.set(fx, 0, fz);
-    for (const { o } of ts.slice(0, b.n === 'Sledgehammer' || b.n === 'Stop Sign' ? 3 : 1)) {
+    for (const { o } of ts.slice(0, b.wide || b.n === 'Sledgehammer' || b.n === 'Stop Sign' ? 3 : 1)) {
       any = true;
       if (o.kind === 'remote') continue;
       hitChar(a, it, o, o.pts[1].clone(), _v3, 1);
@@ -362,12 +385,14 @@
     if (It.projs.length > 380) It.projs.shift();
     const D = PDEF[type];
     const pj = { type, p: p.clone(), v: v.clone(), owner: owner || null, it: it || null, life: D.life, g: D.g, r: D.r, s: D.s, col: new THREE.Color(D.c), bounce: D.bounce || 0, fuse: D.fuse || 0, age: 0, stuck: null, so: new V(), opt: opt || {} };
-    if (it && it.m.k === 'bounce') { pj.bounce = Math.max(pj.bounce, 0.7); pj.bounces = 4; }
+    if (it && has(it, 'bounce') && !D.nob) { pj.bounce = Math.max(pj.bounce, 0.7); pj.bounces = 4; }
     if (it && (type === 'rocket' || type === 'plasma')) pj.col.lerp(it.col, 0.4);
+    if (it && D.tint) pj.col.copy(it.col);
     It.projs.push(pj); return pj;
   };
   function detonate(pj, p, t) {
     const it = pj.it, o = pj.owner, b = it ? it.b : null, opt = pj.opt;
+    if (It.PD[pj.type]) return It.PD[pj.type](pj, p, t, o, it);
     switch (pj.type) {
       case 'rocket': case 'grenade': case 'frag': case 'sticky': case 'c4': case 'plasma': case 'bomblet': case 'bomb':
         G.fx.explode(p, (b && b.r) || opt.r || (pj.type === 'bomblet' ? 2.5 : pj.type === 'bomb' ? 5 : 4), (it ? it.dmg : opt.dmg || 60) * (pj.type === 'bomblet' ? 0.5 : 1), o, { friendly: opt.friendly, color: pj.type === 'plasma' ? 0x66ffcc : null });
@@ -383,7 +408,7 @@
         for (const c of G.chars.near(p, 16)) { if (c.team === 'enemy' || c.team === 'neutral') c.st.stun = 3.5; }
         if (it) It.applyMod(it.m.k, it, o, p, t, null, 1); break;
       case 'banana': It.deploy('banana', p.clone().setY(0.05 + Math.max(0, p.y - 0.1)), o, it, { t: 120 }); break;
-      case 'meteor': G.fx.explode(p, opt.r || 4.5, opt.dmg || 55, null, { color: 0xff6a20, ignite: true }); G.fx.zone('fire', p.clone().setY(0), 2.5, 5, 10, null); break;
+      case 'meteor': G.fx.explode(p, opt.r || 4.5, opt.dmg || 55, o, { color: 0xff6a20, ignite: true }); G.fx.zone('fire', p.clone().setY(0), 2.5, 5, 10, o); break;
       case 'missile': G.fx.explode(p, 3.5, 40, null, {}); break;
       case 'lavabomb': G.fx.explode(p, 2.6, 28, null, { color: 0xff5010, ignite: true, noBld: true }); G.fx.zone('fire', p.clone().setY(0), 2, 4, 10, null); break;
       case 'hail': G.fx.puff(p, 0xdff6ff, 4, 0.15); if (t) { G.chars.damage(t, 6, null); } break;
@@ -391,18 +416,23 @@
     }
   }
   It.detonateC4 = function (owner) { let n = 0; for (const pj of It.projs) if (pj.type === 'c4' && pj.owner === owner && pj.life > 0) { pj.life = 0; detonate(pj, pj.p.clone(), null); n++; } return n; };
-  function projHitChar(pj) {
+  // checks the whole way flown since the last frame (a to pj.p), so fast shots cannot skip over anyone. Returns the body part hit first.
+  const _sg = new V();
+  function projHitChar(pj, a) {
+    _sg.subVectors(pj.p, a); const l2 = _sg.lengthSq(), len = Math.sqrt(l2); let best = null, bk = 2;
     for (const c of G.chars.list) {
       if (c.removed || (c === pj.owner && pj.age < 0.35)) continue;
       if (pj.owner && pj.owner.team === 'enemy' && c.team === 'enemy') continue;
-      const s = c.scale, lim = pj.r + 1.1 * s;
+      const s = c.scale, lim = pj.r + 1.1 * s + len;
       if (Math.abs(c.pts[2].x - pj.p.x) > lim || Math.abs(c.pts[2].z - pj.p.z) > lim || Math.abs(c.pts[2].y - pj.p.y) > lim + 0.5) continue;
-      for (let i = 0; i < 15; i++) { const r = (i === 0 ? 0.2 : i < 3 ? 0.27 : 0.13) * s + pj.r; if (c.pts[i].distanceToSquared(pj.p) < r * r) return { c, i }; }
+      for (let i = 0; i < 15; i++) { const r = (i === 0 ? 0.2 : i < 3 ? 0.27 : 0.13) * s + pj.r; _v.subVectors(c.pts[i], a); const k = l2 > 0 ? G.clamp(_v.dot(_sg) / l2, 0, 1) : 0; if (k < bk && _v.addScaledVector(_sg, -k).lengthSq() < r * r) { bk = k; best = { c, i }; } }
     }
-    return null;
+    if (best && len > 0.5 && bk > 0) { if (G.world.raycast(a, _v.copy(_sg).divideScalar(len), bk * len, _rc, true)) return null; } // a wall in between
+    if (best) best.p = a.clone().addScaledVector(_sg, bk); return best;
   }
   function projImpact(pj, p, nrm, hc) {
     const it = pj.it, t = hc ? hc.c : null, d = _v3.copy(pj.v).normalize();
+    if (It.PX[pj.type]) { const r = It.PX[pj.type](pj, p, nrm, hc, t, d); if (r !== undefined) return r; }
     switch (pj.type) {
       case 'flame': if (t && t.kind !== 'remote') { t.st.burn = Math.max(t.st.burn, 3); G.chars.damage(t, it.dmg, pj.owner); if (Math.random() < 0.08) It.applyMod(it.m.k, it, pj.owner, p, t, d, 0.5); } else if (!t && Math.random() < 0.1) G.fx.zone('fire', p.clone().setY(Math.max(0, p.y - 0.3)), 1.2, 1.5, 6, pj.owner); return true;
       case 'bolt': case 'nail':
@@ -432,15 +462,16 @@
       const pj = It.projs[i];
       pj.age += dt; pj.life -= dt;
       if (pj.fuse > 0 && pj.age >= pj.fuse && !(pj.type === 'c4')) { detonate(pj, pj.p.clone(), null); It.projs.splice(i, 1); continue; }
-      if (pj.life <= 0) { if (pj.type === 'rocket' || pj.type === 'missile' || pj.type === 'meteor') detonate(pj, pj.p.clone(), null); It.projs.splice(i, 1); continue; }
+      if (pj.life <= 0) { if (pj.type === 'rocket' || pj.type === 'missile' || pj.type === 'meteor' || PDEF[pj.type].end) detonate(pj, pj.p.clone(), null); It.projs.splice(i, 1); continue; }
       if (pj.stuck) {
         if (pj.stuck !== 'world') { const c = pj.stuck; if (c.removed) { pj.stuck = 'world'; } else pj.p.addVectors(c.pts[pj.si], pj.so); }
         if ((pj.type === 'sticky' || pj.type === 'c4') && Math.random() < dt * 4) G.fx.glint(pj.p, pj.col);
         continue;
       }
       const sp = pj.v.length();
+      if (It.PU[pj.type] && It.PU[pj.type](pj, dt, sp)) { It.projs.splice(i, 1); continue; }
       if (pj.type === 'missile' && pj.opt.target && !pj.opt.target.removed) { _v.subVectors(pj.opt.target.pts[1], pj.p).normalize().multiplyScalar(26); pj.v.lerp(_v, Math.min(1, dt * 1.6)); }
-      else if (pj.it && pj.it.m.k === 'homing' && pj.age > 0.1 && sp > 5) { const t = homing(pj.owner, pj.p, _v2.copy(pj.v).divideScalar(sp), 0.5); if (t) { _v.subVectors(t.pts[1], pj.p).normalize().multiplyScalar(sp); pj.v.lerp(_v, Math.min(1, dt * 4)); } }
+      else if (pj.it && has(pj.it, 'homing') && pj.age > 0.1 && sp > 5) { const t = homing(pj.owner, pj.p, _v2.copy(pj.v).divideScalar(sp), 0.5); if (t) { _v.subVectors(t.pts[1], pj.p).normalize().multiplyScalar(sp); pj.v.lerp(_v, Math.min(1, dt * 4)); } }
       pj.v.y -= pj.g * 22 * m.gravity * dt;
       if (m.wind.x || m.wind.z) pj.v.addScaledVector(m.wind, dt * 0.15);
       const _pp = PP.copy(pj.p); pj.p.addScaledVector(pj.v, dt);
@@ -455,8 +486,9 @@
         else if (pj.it && pj.it.m.k !== 'none' && Math.random() < 0.5) G.fx.trail(pj.p, pj.it.col.getHex(), 0.18, 0.25);
       }
       // collisions
-      const hc = projHitChar(pj);
-      if (hc) { const r = projImpact(pj, pj.p.clone(), null, hc); if (r === true) { It.projs.splice(i, 1); continue; } if (r === 'keep') continue; }
+      const hc = projHitChar(pj, _pp);
+      if (hc) { const r = projImpact(pj, hc.p, null, hc); if (r === true) { It.projs.splice(i, 1); continue; } if (r === 'keep') continue; }
+      if (PDEF[pj.type].ghost) continue;
       const segL = PD.subVectors(pj.p, _pp).length();
       let hitW = false;
       if (segL > 1e-5) { PD.divideScalar(segL); hitW = G.world.raycast(_pp, PD, segL + pj.r, _rc, true); }
@@ -483,11 +515,12 @@
   It.render = function () {
     let n = 0; const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new V();
     for (const pj of It.projs) {
-      if (!pj.s) continue;
+      if (!pj.s || (G.look && G.look.shows(pj))) continue;
       m.compose(pj.p, q, s.setScalar(pj.s)); It.pm.setMatrixAt(n, m); It.pm.setColorAt(n, pj.col); n++;
       if (n >= 400) break;
     }
     It.pm.count = n; It.pm.instanceMatrix.needsUpdate = true; if (It.pm.instanceColor) It.pm.instanceColor.needsUpdate = true;
+    if (G.look) G.look.render();
   };
 
   // ---------- deployables ----------
@@ -497,6 +530,7 @@
     const add = (geo, color, glow, x, y, z, sx, sy, sz) => { const ms = new THREE.Mesh(geo, glow ? new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9 }) : new THREE.MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.4 })); ms.position.set(x, y, z); ms.scale.set(sx, sy, sz); ms.castShadow = true; g.add(ms); return ms; };
     const bx = DM.b || (DM.b = new THREE.BoxGeometry(1, 1, 1)), cy = DM.c || (DM.c = new THREE.CylinderGeometry(1, 1, 1, 16)), sp = DM.s || (DM.s = new THREE.SphereGeometry(1, 16, 12));
     const ac = it ? it.col.getHex() : 0xff3030;
+    if (It.DB[type]) It.DB[type](g, add, { bx, cy, sp }, ac);
     if (type === 'turret') { add(cy, 0x2a2d33, 0, 0, 0.4, 0, 0.35, 0.8, 0.35); g.userData.head = add(bx, 0x4a525a, 0, 0, 0.95, 0, 0.4, 0.3, 0.6); add(bx, ac, 1, 0, 1.12, 0, 0.42, 0.04, 0.62); }
     if (type === 'tramp') { add(cy, 0x2e6fb2, 0, 0, 0.25, 0, 1.4, 0.08, 1.4); add(cy, 0x15151a, 0, 0, 0.12, 0, 1.5, 0.24, 1.5); }
     if (type === 'banana') { add(sp, 0xe3c341, 0, 0, 0.05, 0, 0.12, 0.04, 0.3); }
@@ -548,7 +582,7 @@
       }
     } else if (d.type === 'mine') {
       d.mesh.userData.light.visible = Math.sin(G.time * 8) > 0;
-      for (const c of G.chars.list) { if (c.removed || c.dead || c.T.ghost || c.kind === 'remote') continue; if (c.pos.distanceTo(d.p) < 1.3 * c.scale) { G.fx.explode(d.p.clone().setY(0.3), 3.5, 55, null); d.dead = true; break; } }
+      for (const c of G.chars.list) { if (c.removed || c.dead || c.T.ghost || c === d.owner || (c.kind === 'remote' && !d.owner)) continue; if (c.pos.distanceTo(d.p) < 1.3 * c.scale) { const p = d.p.clone(); p.y += 0.3; G.fx.explode(p, 3.5, d.data.dmg || 55, d.owner || null); if (d.it) It.applyMod(d.it.m.k, d.it, d.owner, p, c, null, 1); d.dead = true; break; } }
     } else if (d.type === 'sing') {
       const r = d.r; d.mesh.userData.ring.rotation.z += dt * 4; d.mesh.scale.setScalar(Math.min(1, (d.data.t - d.t) * 3) * (r / 10) * 1.2 + 0.2);
       for (const c of G.chars.list) {
@@ -562,7 +596,7 @@
       if (Math.random() < 0.8) { _v.set((Math.random() - 0.5), (Math.random() - 0.5), (Math.random() - 0.5)).normalize().multiplyScalar(r * 0.6); G.fx.A.spawn(d.p.x + _v.x, d.p.y + _v.y, d.p.z + _v.z, -_v.x * 1.5, -_v.y * 1.5, -_v.z * 1.5, new THREE.Color(0xb07cff), 0.2, 0.5, 0, 0, -0.2, 1); }
     } else if (d.type === 'decoy') {
       if (d.c.removed || d.c.dead) d.t = 0;
-    }
+    } else if (It.DU[d.type]) It.DU[d.type](d, dt);
   }
 
   // ---------- gadgets ----------
@@ -596,6 +630,7 @@
         return false;
     }
     if (!just) return false;
+    if (It.GX[g]) { It.GX[g](c, s, o, d, local, it, mod, aimPoint); return true; }
     switch (g) {
       case 'grapple': {
         const a = aimPoint(80);
@@ -666,6 +701,7 @@
   It.tickSlots = function (c, dt) {
     for (const s of c.inv) {
       if (s.cd > 0) s.cd -= dt;
+      for (let i = 0; i < 3; i++) if (s.sp[i] > 0) s.sp[i] -= dt;
       if (s.rl > 0) { s.rl -= dt; if (s.rl <= 0) { s.ammo = ITEMS[s.id].ammo; G.sfx('reload', c === G.player ? null : c.pos, 0.4); } }
       if (ITEMS[s.id].b.g === 'jetpack' && s.fuel < 1) s.fuel = Math.min(1, s.fuel + dt * (c.onGround ? 0.3 : 0.06));
     }
@@ -679,9 +715,14 @@
     const it = ITEMS[msg.i]; if (!it) return;
     const o = new V(msg.o[0], msg.o[1], msg.o[2]), d = new V(msg.d[0], msg.d[1], msg.d[2]).normalize();
     c.held = msg.i;
+    if (msg.x != null) { It.special(c, it, msg.x | 0, o, d, msg.s | 0, false); return; }
     if (it.b.c === 'x') { const s = { id: msg.i, fuel: 1, modT: 0 }; It.gadget(c, s, o, d, !!msg.h, !msg.h, false, 0.1); }
     else It.fire(c, msg.i, o, d, msg.s || 1, false);
   };
+
+  // ---------- for arsenal.js, specials.js and itemlook.js ----------
+  It.GF = {}; It.PX = {}; It.PU = {}; It.PD = {}; It.GX = {}; It.DU = {}; It.DB = {}; // gun fire, projectile hit / update / end, gadgets, deployables
+  It.x = { hitChar, hitWorld, homing, hitscan, shot, meleeHit, blower, detonate, has, arr, PDEF, EFX, EN, BYR, COL, rc: _rc };
 
   // ---------- NPC shooting ----------
   const NPCIT = { dmg: 7, kb: 2, b: { rng: 80 }, m: { k: 'none' }, col: new THREE.Color(0xff6040), extra: [] };

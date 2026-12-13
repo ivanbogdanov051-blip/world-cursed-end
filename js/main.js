@@ -151,7 +151,7 @@
     const pal = p.act && G.chars.ACTS[p.act.k].pal, mate = p.act && p.act.to && !p.act.to.removed ? p.act.to : null;
     const cur = p.inv[p.sel]; p.held = cur && !p.climb && !pal && p.emote < 0 ? cur.id : null; // hands free
     const it = cur ? G.items.ITEMS[cur.id] : null;
-    const aiming = p.emote < 0 && !!(it && (it.b.c === 'g' || it.b.g === 'grapple' || it.b.g === 'teleport' || it.b.g === 'drone')) || I.fire || I.aim || !!p.hold;
+    const aiming = p.emote < 0 && !!(it && (it.b.c === 'g' || it.b.g === 'grapple' || it.b.g === 'teleport' || it.b.g === 'drone')) || I.fire || I.aim || !!p.hold || p.spT > G.time;
     if (!p.rag && !p.climb) {
       if (mate) { if (!pal) p.yaw = Math.atan2(mate.pos.x - p.pos.x, mate.pos.z - p.pos.z); /* with a partner chars.js turns us */ }
       else if (aiming || p.act || (Gm.fp && p.emote < 0)) p.yaw = Gm.camYaw;
@@ -165,6 +165,7 @@
       if (it.b.c === 'x') { o = _v.copy(G.camera.position).addScaledVector(camDir, G.camera.position.distanceTo(camT)); d = _v2.copy(camDir); }
       else { const ph = Gm.fpOn && p._vm > 0.3 ? p._fp[6] : p.pts[6]; o = _v.copy(ph); if (Gm.fpOn && aimPt.distanceTo(G.camera.position) < 1.1) o.copy(G.camera.position); /* hugging a wall: the hand could be on its far side */ d = _v2.subVectors(aimPt, o).normalize(); if (it.b.c === 'm') d.copy(camDir); }
       if (!pal) G.items.use(p, cur, I.fire, I.fireJust, o, d, dt);
+      for (let i = 0; i < it.sp.length; i++) if (!pal && I.just(G.items.KEYS[i][0])) { if (!p.act) p.yaw = Gm.camYaw; G.items.useSpecial(p, cur, i, o, d); }
       if (cur.ammo !== undefined) Gm.discover(cur.id);
     }
     if (!busy) {
@@ -187,6 +188,7 @@
       const itp = G.items.ITEMS[pk.item];
       G.sfx('pick', null, 0.7); G.fx.sparkle(pk.p, 0.5, G.items.RAR[itp.rar].c, 10);
       G.ui.feed('Picked up ' + itp.name);
+      if (itp.sp.length && !Gm.spTold) { Gm.spTold = true; G.ui.feed(G.isMobile ? 'It has special attacks: the round buttons with their names' : 'It has special attacks: press ' + G.items.KEYS.slice(0, itp.sp.length).map(k => k[1]).join(', ')); }
     }
   }
 

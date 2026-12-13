@@ -25,7 +25,7 @@
     c.bot = { p, rel: new Map(), truce: new Map(), talk: new Map(), leader: null, foe: null, foeT: 0, t: R(), plan: null, calm: rnd(12, 30), order: null, wpT: 0, wp: new V(), err: new V(), burst: 0, aimT: 0, stuck: 0, stuckAll: 0, last: pos.clone(), side: 1, sideT: 0, strafe: 1, ask: null, oops: 0, quiet: 0 };
     c.yaw = R() * 6.28; arm(c); c.spawnProt = 2; B.list.push(c); return c;
   }
-  const GADGET = { medkit: 1, shield: 1, giant: 1, turret: 1, decoy: 1, mega: 1 };
+  const GADGET = { medkit: 1, shield: 1, giant: 1, turret: 1, decoy: 1, mega: 1, clones: 1, mines: 1, totem: 1, freeze: 1 };
   const useful = b => b.c === 'g' || b.c === 'm' || (b.c === 't' && b.proj !== 'c4') || !!GADGET[b.g];
   function arm(c) {
     const I = G.items; c.inv.length = 0; c.sel = 0;
@@ -149,7 +149,7 @@
   const face = (c, p, dt, k) => turn(c, Math.atan2(p.x - c.pos.x, p.z - c.pos.z), dt, k);
 
   // ---------- fighting ----------
-  const ITEM = s => G.items.ITEMS[s.id], blast = b => (b.c === 't' && b.proj !== 'banana' && b.proj !== 'flash') || /rocket|grenade|plasma/.test(b.proj || '');
+  const ITEM = s => G.items.ITEMS[s.id], blast = b => (b.c === 't' && !/banana|flash|shuriken|axe|boomer/.test(b.proj)) || /rocket|grenade|plasma|firework|^ball/.test(b.proj || '');
   function choose(c, dist) { // best thing in the bag for this distance
     let bi = 0, bs = -1;
     c.inv.forEach((s, i) => {
@@ -175,7 +175,7 @@
     if (c.hold) { // swing them round, then let fly
       if (!(b.holdT > 0)) b.holdT = rnd(0.4, 1.4); b.holdT -= dt; turn(c, c.yaw + 0.5, dt, 14); if (b.holdT <= 0) { if (R() < 0.6) C.release(c, 1); else C.act(c, pick(['kick', 'push', 'uppercut'])); } return;
     }
-    if (b.wepT <= 0) { b.wepT = rnd(1.2, 3); if (!c.act) { b.rush = dist < 14 && R() < 0.25 + b.p.ag * 0.25; const m = b.rush ? c.inv.findIndex(s => ITEM(s).b.c === 'm') : -1; c.sel = m >= 0 ? m : choose(c, dist); } if (R() < 0.08) useGadget(c, pick(['shield', 'giant', 'turret', 'decoy'])); }
+    if (b.wepT <= 0) { b.wepT = rnd(1.2, 3); if (!c.act) { b.rush = dist < 14 && R() < 0.25 + b.p.ag * 0.25; const m = b.rush ? c.inv.findIndex(s => ITEM(s).b.c === 'm') : -1; c.sel = m >= 0 ? m : choose(c, dist); } if (R() < 0.08) useGadget(c, pick(['shield', 'giant', 'turret', 'decoy', 'clones', 'mines', 'totem', 'freeze'])); }
     b.seeT = (b.seeT || 0) - dt; if (b.seeT <= 0) { b.seeT = 0.25; b.sees = C.los(c, t); }
     const s = c.inv[c.sel], it = s && ITEM(s), w = it && it.b, melee = !w || w.c === 'm' || w.c === 'x', want = melee || b.rush ? 1.3 : w.proj === 'flame' || w.pel ? 6 : 13;
     if (!b.sees || dist > want * 1.6 || (want < 2 && dist > want)) go(c, t.pos, 1, dt);
@@ -187,6 +187,7 @@
     if (b.sees || dist < 4) turn(c, ty, dt, 13); else turn(c, Math.atan2(c.wish.x, c.wish.z), dt);
     b.aimT -= dt; if (!b.sees) return;
     if (dist < 2.6 && Math.abs(t.pos.y - c.pos.y) < 2 && !c.act && b.aimT <= 0 && (!melee || R() < 0.45)) { C.act(c, pick(MOVES)); b.aimT = rnd(0.35, 0.9); return; }
+    if (it && it.sp.length && !c.act && R() < dt * 2.2 && Math.abs(wrap(ty - c.yaw)) < 0.3 && G.items.botSpecial(c, s, dist, _d.subVectors(t.pts[1], c.pts[6]).normalize())) return;
     if (!w || c.act || Math.abs(wrap(ty - c.yaw)) > 0.4 || (blast(w) && dist < 7)) return;
     if (melee) { if (w.c === 'm' && dist < (w.rng || 2.2) + 0.4) shoot(c, s, c.pts[6], _d.subVectors(t.pts[1], c.pts[6]).normalize(), dt); return; }
     // lead the target, with a hand that is never perfectly steady
