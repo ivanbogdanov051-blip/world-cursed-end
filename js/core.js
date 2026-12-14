@@ -38,14 +38,31 @@ window.G = window.G || {};
   // ---------- cheap lighting for phones ----------
   // The same standard materials, but the sky's light comes from the hemisphere light instead of a sky texture read several
   // times per pixel, rough surfaces skip the highlight nobody can see on them, and lamps that are off cost nothing.
-  function cheapLight() {
+  function cheapLight(hi) {
     const C = THREE.ShaderChunk, rep = (k, a, b) => { if (!C[k].includes(a)) console.warn('cheapLight: ' + k); C[k] = C[k].replace(a, b); };
     rep('lights_fragment_begin', '\t\tRE_Direct( directLight, geometry, material, reflectedLight );', '\t\tif ( directLight.visible ) RE_Direct( directLight, geometry, material, reflectedLight );'); // the first one is the point light loop
+    if (hi) return;
     rep('lights_physical_pars_fragment', 'reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction', 'if ( material.roughness < 0.6 && dotNL > 0.0 ) reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction');
     C.lights_fragment_maps += `
 #if defined( RE_IndirectSpecular ) && defined( STANDARD ) && NUM_HEMI_LIGHTS > 0
   radiance += getHemisphereLightIrradiance( hemisphereLights[ 0 ], reflect( - geometry.viewDir, geometry.normal ) ) * 0.2;
 #endif`;
+  }
+  // Sun shadows with soft edges: sharp where a thing touches the ground, softer the further away it is. The few samples turn a
+  // little every frame and the smoothing in post.js adds them up, so this costs less than the built-in version.
+  function softShadow(hi) {
+    const C = THREE.ShaderChunk, rep = (k, a, b) => { if (!C[k].includes(a)) console.warn('softShadow: ' + k); C[k] = C[k].replace(a, b); };
+    rep('lights_fragment_begin', 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ],', 'directLight.color *= ( receiveShadow && dot( geometry.normal, directLight.direction ) > 0.0 ) ? sunShadow( directionalShadowMap[ i ],');
+    rep('shadowmap_pars_fragment', '\tfloat texture2DCompare(', `\tfloat sunShadow( sampler2D m, vec2 sz, float bias, float turn, vec4 s ) {
+		s.xyz /= s.w; s.z += bias; vec2 e = min( s.xy, 1.0 - s.xy ); float edge = min( e.x, e.y ); if ( edge <= 0.0 || s.z > 1.0 ) return 1.0;
+		float a = ( fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) + turn ) * 6.2831853, sh = 0.0, r = ${hi ? '0.0' : '1.7'};
+		vec2 d = vec2( cos( a ), sin( a ) );${hi ? `
+		float b = 0.0, n = 0.0; for ( int i = 0; i < 3; i ++ ) { d = mat2( - 0.5, 0.8660254, - 0.8660254, - 0.5 ) * d; float z = unpackRGBAToDepth( textureLod( m, s.xy + d * ( 2.0 + 2.2 * float( i ) ) / sz, 0.0 ) ); if ( z < s.z ) { b += z; n += 1.0; } }
+		if ( n > 0.0 ) r = clamp( ( s.z - b / n ) * 110.0, 0.0, 6.5 ); r += 1.1;` : ''}
+		for ( int i = 0; i < ${hi ? 5 : 4}; i ++ ) { d = mat2( - 0.7373688, 0.6754903, - 0.6754903, - 0.7373688 ) * d; sh += step( s.z - r * 0.00002, unpackRGBAToDepth( textureLod( m, s.xy + d * r * sqrt( ( float( i ) + 0.5 ) / ${hi ? '5.0' : '4.0'} ) / sz, 0.0 ) ) ); }
+		return mix( 1.0, sh / ${hi ? '5.0' : '4.0'}, smoothstep( 0.0, 0.06, edge ) );
+	}
+	float texture2DCompare(`);
   }
   // what the camera sees this frame, for things that move. Phones only, everyone else draws the lot because of the shadows.
   const fr = new THREE.Frustum(), frM = new THREE.Matrix4(), frS = new THREE.Sphere();
@@ -57,30 +74,37 @@ window.G = window.G || {};
   // ---------- renderer / scene ----------
   G.initRenderer = function () {
     const canvas = document.getElementById('c');
-    const hi = G.quality > 0; if (!hi) cheapLight();
-    const r = new THREE.WebGLRenderer({ canvas, antialias: G.isMobile && !hi, powerPreference: 'high-performance', stencil: false });
+    const hi = G.quality > 0; cheapLight(hi);
+    const r = new THREE.WebGLRenderer({ canvas, antialias: G.isMobile && !window.WebGL2RenderingContext, powerPreference: 'high-performance', stencil: false });
+    G.vw = innerWidth; G.vh = innerHeight; // asking the browser for these every frame makes it lay out the page again
     const dpr = devicePixelRatio || 1, area = Math.max(1, innerWidth * innerHeight);
-    // phones have small, very dense screens: draw up to 1.6 x 1.6 dots per point, with smooth edges, but never more than about 2 million dots (tablets)
-    G.basePR = G.isMobile ? Math.min(dpr, hi ? 1.5 : 1.6, Math.max(1, Math.sqrt(2.2e6 / area))) : Math.min(dpr, hi ? 1.5 : 1.15);
+    G.renderer = r; if (G.post) G.post.init(); const post = G.post && G.post.on;
+    if (post) {
+      // outPR: dots per point on the screen. basePR: how many of them are drawn freshly each frame, post.js fills in the rest from the frames before.
+      G.outPR = G.isMobile ? Math.min(dpr, 1.75, Math.max(1, Math.sqrt(2.2e6 / area))) : Math.min(dpr, hi ? 1.25 : 1);
+      G.basePR = G.isMobile ? Math.min(G.outPR, hi ? 1.3 : 1.15, Math.max(0.9, Math.sqrt(1.1e6 / area))) : Math.min(G.outPR, hi ? 1 : 0.85);
+    } else G.outPR = G.basePR = G.isMobile ? Math.min(dpr, 1.6, Math.max(1, Math.sqrt(2.2e6 / area))) : Math.min(dpr, 1.15);
     G.pr = G.basePR;
-    r.setPixelRatio(G.pr);
+    r.setPixelRatio(G.outPR);
     r.setSize(innerWidth, innerHeight);
     r.outputEncoding = THREE.sRGBEncoding;
-    r.toneMapping = hi && r.capabilities.isWebGL2 ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping; // high quality tone maps in post.js
+    r.toneMapping = post ? THREE.NoToneMapping : THREE.ACESFilmicToneMapping; // post.js does it otherwise
     r.toneMappingExposure = 1.05;
-    r.shadowMap.enabled = hi;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
-    G.renderer = r;
+    G.shadows = !!post; r.shadowMap.enabled = G.shadows; if (G.shadows) softShadow(hi);
+    r.shadowMap.type = THREE.BasicShadowMap; // softened in softShadow
     const s = G.scene = new THREE.Scene();
     G.camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.1, 1200);
     G.camera.rotation.order = 'YXZ';
     s.fog = new THREE.Fog(0xbfd0de, 70, 460);
     G.hemi = new THREE.HemisphereLight(0xdfe6ee, 0x9a8b76, 0.6); s.add(G.hemi);
     const sun = G.sun = new THREE.DirectionalLight(0xfff0d8, 3);
-    if (hi) {
-      sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
-      const c = sun.shadow.camera; c.left = -62; c.right = 62; c.top = 62; c.bottom = -62; c.near = 1; c.far = 420;
-      sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
+    const SR = G.shadowR = hi ? 62 : 36, SM = hi ? 2048 : 1024;
+    if (G.shadows) {
+      sun.castShadow = true; sun.shadow.mapSize.set(SM, SM);
+      const c = sun.shadow.camera; c.left = -SR; c.right = SR; c.top = SR; c.bottom = -SR; c.near = 1; c.far = 420;
+      sun.shadow.bias = -0.0003; sun.shadow.normalBias = 0.07;
+      // the blocks that throw shadows are separate meshes that only exist for the shadow map, see W.casters
+      const um = sun.shadow.updateMatrices; sun.shadow.updateMatrices = function (l) { G.world.casters(true); um.call(this, l); };
     }
     s.add(sun); s.add(sun.target);
     G.sunDir = new V(0.45, 0.8, 0.3).normalize();
@@ -132,7 +156,6 @@ window.G = window.G || {};
     G.envBase = { top: new THREE.Color(0x2a64b4), hor: new THREE.Color(0xb4cbe0), topN: new THREE.Color(0x070d1e), horN: new THREE.Color(0x1d2940), topS: new THREE.Color(0x3a4f86), horS: new THREE.Color(0xf09a5c), sun: new THREE.Color(0xfff0dc), sunS: new THREE.Color(0xff9348), sunN: new THREE.Color(0x8fa6dc) };
     G.env = { top: G.envBase.top.clone(), hor: G.envBase.hor.clone(), sunCol: G.envBase.sun.clone(), night: 0, fogNear: 40, fogFar: 460, wet: 0, snow: 0, cover: 0.45 };
     G.exposure = 1; G.tod = 0.1; // time of day: 0 sunrise, 0.36 noon, 0.72 sunset, rest is night
-    if (G.post) G.post.init();
     addEventListener('resize', G.onResize);
   };
   // Draw one of everything behind the loading screen. Otherwise the graphics chip prepares each effect the first time it shows up, and the game freezes for a moment.
@@ -151,16 +174,19 @@ window.G = window.G || {};
     for (const [o, v, f, n, r, c] of undo) { o.visible = v; o.frustumCulled = f; if (o.isInstancedMesh) o.count = n; if (r) r.count = c; }
   };
   G.onResize = function () {
-    G.camera.aspect = innerWidth / innerHeight; G.camera.updateProjectionMatrix();
+    G.vw = innerWidth; G.vh = innerHeight; G.camera.aspect = G.vw / G.vh; G.camera.updateProjectionMatrix();
     G.renderer.setSize(innerWidth, innerHeight);
     if (G.fx && G.fx.onResize) G.fx.onResize();
   };
-  G.setPixelRatio = function (pr) { G.pr = pr; G.renderer.setPixelRatio(pr); G.onResize(); };
+  G.setPixelRatio = function (pr) { G.pr = pr; if (G.post && G.post.on) { if (G.fx && G.fx.onResize) G.fx.onResize(); return; } G.renderer.setPixelRatio(pr); G.onResize(); };
 
   const PI = Math.PI; THREE.Color.prototype.addScaledColor = function (c, k) { this.r += c.r * k; this.g += c.g * k; this.b += c.b * k; return this; };
   const tcA = new THREE.Color(), tcB = new THREE.Color(), sLook = new V(), sR = new V(), sU = new V();
   G.DAY = 480; // seconds for a full day
+  let eN = 0, eT = 0;
   G.updateEnv = function (dt) {
+    // light and sky drift so slowly that phones only work them out every third frame: every change has to be sent to every kind of surface
+    if (G.quality < 1) { eT += dt; if (eN++ % 3 && dt) { G.sky.position.copy(G.camera.position); if (G.world.u) G.world.u.uTime.value = G.time; return; } dt = eT; eT = 0; }
     const m = G.mods, e = G.env, b = G.envBase;
     G.tod = (G.tod + dt / G.DAY) % 1;
     const DL = 0.72, isDay = G.tod < DL, ang = isDay ? G.tod / DL * Math.PI : Math.PI * (G.tod - DL) / (1 - DL);
@@ -189,10 +215,10 @@ window.G = window.G || {};
     G.hemi.intensity = G.lerp(1.05, 0.42, e.night);
     if (G.quality < 1) { // add what the sky texture would have given
       const h = G.hemi, k = h.intensity; if (!h.userData.s) h.userData = { s: h.color.clone(), g: h.groundColor.clone() };
-      h.color.copy(h.userData.s).multiplyScalar(k).addScaledColor(e.hor, PI * 0.24).addScaledColor(e.top, PI * 0.62);
-      h.groundColor.copy(h.userData.g).multiplyScalar(k).addScaledColor(e.hor, PI * 0.44); h.intensity = 1;
+      h.color.copy(h.userData.s).multiplyScalar(k).addScaledColor(e.hor, PI * 0.28).addScaledColor(e.top, PI * 0.34);
+      h.groundColor.copy(h.userData.g).multiplyScalar(k).addScaledColor(e.hor, PI * 0.36); h.intensity = 1;
     }
-    G.exposure = G.lerp(0.86, 1.6, e.night) * (G.post && G.post.on ? 1 : 0.85);
+    G.exposure = G.lerp(0.86, 1.6, e.night) * (G.quality > 0 ? 1 : 0.85);
     G.renderer.toneMappingExposure = G.exposure;
     const wu = G.world && G.world.u;
     if (wu) { wu.uNight.value = G.clamp((e.night - 0.1) * 1.25, 0, 1); wu.uWet.value = e.wet; wu.uRain.value = Math.min(1, m.rain * 1.5); wu.uHor.value.copy(e.hor); wu.uTop.value.copy(e.top); wu.uSnow.value = e.snow; wu.uTime.value = G.time; wu.uWind.value = 0.2 + m.breeze * 0.5 + Math.min(1.6, m.wind.length() * 0.06) + m.rain * 0.25; }
@@ -200,10 +226,10 @@ window.G = window.G || {};
     if (G.world && G.world.signMat) G.world.signMat.color.setScalar(0.6 + e.night * 2.2);
     // shadow box follows the camera target, snapped to whole texels so shadows do not crawl
     const t = G.camTarget || G.camera.position; sLook.copy(t);
-    if (Gstate() === 'play') { sLook.x += Math.sin(G.game.camYaw) * 26; sLook.z += Math.cos(G.game.camYaw) * 26; }
+    if (Gstate() === 'play') { const k = G.shadowR * 0.42; sLook.x += Math.sin(G.game.camYaw) * k; sLook.z += Math.cos(G.game.camYaw) * k; }
     sR.crossVectors(G.UP, G.sunDir).normalize(); sU.crossVectors(G.sunDir, sR);
-    const tx = 124 / 2048, px = sLook.dot(sR), py = sLook.dot(sU); sLook.addScaledVector(sR, Math.round(px / tx) * tx - px).addScaledVector(sU, Math.round(py / tx) * tx - py);
-    G.sun.position.copy(sLook).addScaledVector(G.sunDir, 200); G.sun.target.position.copy(sLook);
+    const tx = 2 * G.shadowR / G.sun.shadow.mapSize.x, px = sLook.dot(sR), py = sLook.dot(sU); sLook.addScaledVector(sR, Math.round(px / tx) * tx - px).addScaledVector(sU, Math.round(py / tx) * tx - py);
+    G.sun.position.copy(sLook).addScaledVector(G.sunDir, 200); G.sun.target.position.copy(sLook); if (G.shadows && G.world.cast) G.world.cast(sLook, sR, sU);
     G.sky.position.copy(G.camera.position);
     G.refreshEnv(dt);
   };

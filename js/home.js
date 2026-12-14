@@ -78,7 +78,7 @@
     vmat = vmat || new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.15 }); const P = [], N = [], K = [], bp = box.attributes.position, bn = box.attributes.normal;
     for (const [col, x, y, z, sx, sy, sz, rx, ry, rz] of parts) { _q.setFromEuler(_e.set(rx || 0, ry || 0, rz || 0, 'YXZ')); _c.set(col); for (let i = 0; i < bp.count; i++) { _v.fromBufferAttribute(bp, i); _v.set(_v.x * sx, _v.y * sy, _v.z * sz).applyQuaternion(_q); P.push(_v.x + x, _v.y + y, _v.z + z); _v.fromBufferAttribute(bn, i).applyQuaternion(_q); N.push(_v.x, _v.y, _v.z); K.push(_c.r, _c.g, _c.b); } }
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(K, 3));
-    const m = new THREE.Mesh(g, vmat); m.castShadow = m.receiveShadow = G.quality > 0; return m;
+    const m = new THREE.Mesh(g, vmat); m.castShadow = m.receiveShadow = G.shadows; return m;
   }
   function board(w, h, px, draw) { const cv = document.createElement('canvas'); cv.width = px; cv.height = Math.round(px * h / w); draw(cv.getContext('2d'), cv.width, cv.height); const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t })); }
   function drop3d(o) { if (!o) return; G.scene.remove(o); o.traverse(q => { if (q.geometry && q.geometry !== box) q.geometry.dispose(); if (q.material && q.material !== vmat) { if (q.material.map) q.material.map.dispose(); q.material.dispose(); } }); }

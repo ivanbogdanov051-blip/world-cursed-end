@@ -10,9 +10,9 @@
   G.mkInst = function (geo, mat, cap, shadow) {
     const m = new THREE.InstancedMesh(geo, mat, cap);
     m.setColorAt(0, _c.set(0xffffff));
-    m.count = 0; m.userData.cap = cap; m.frustumCulled = false;
+    m.count = 0; m.userData.cap = cap; m.frustumCulled = m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false;
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    if (shadow) { m.castShadow = G.quality > 0; m.receiveShadow = G.quality > 0; }
+    if (shadow) { m.castShadow = G.shadows; m.receiveShadow = G.shadows; }
     return m;
   };
   // surface of the next instances: texture layer (+10 for a glass tower) and a random seed
@@ -157,12 +157,12 @@
     const hi = G.quality > 0;
     W.u = { uNight: { value: 0 }, uWet: { value: 0 }, uSnow: { value: 0 }, uTime: { value: 0 }, uWind: { value: 0.3 }, uHalf: { value: 160 }, uRain: { value: 0 }, uHor: { value: new THREE.Color(0xb4cbe0) }, uTop: { value: new THREE.Color(0x2a64b4) }, uTx: { value: null }, uTn: { value: null }, uMean: { value: [] } };
     loadTex();
-    const cheap = !hi && G.renderer.capabilities.isWebGL2; // phones read the noise from a small texture, that is one step instead of four
+    const cheap = G.renderer.capabilities.isWebGL2; // read the noise from a small texture, that is one step instead of four
     if (cheap) { const r = G.mulberry(11), d = new Uint8Array(65536); for (let i = 0; i < 65536; i++) d[i] = r() * 256; const t = new THREE.DataTexture(d, 256, 256, THREE.RedFormat); t.unpackAlignment = 1; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; W.u.uNz = { value: t }; }
     const NOISE = 'float hh(vec2 p){vec3 q=fract(vec3(p.xyx)*0.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}\n' + (cheap ? 'uniform sampler2D uNz;\nfloat nn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.0-2.0*f);return textureLod(uNz,(i+f+0.5)*0.00390625,0.0).r;}\n' : 'float nn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y);}\n');
     // adds world position, world normal and the shared weather uniforms to a standard material
     const TNF = 'vec3 TN(vec2 p,float l){return vec3(0.5,0.5,0.9);}\n';
-    const TEXF = G.renderer.capabilities.isWebGL2 ? 'precision highp sampler2DArray; uniform sampler2DArray uTx, uTn; uniform vec3 uMean[10];\nvec3 TX(vec2 p,float l){return texture(uTx,vec3(p,l)).rgb;}\n' + (hi ? 'vec3 TN(vec2 p,float l){return texture(uTn,vec3(p,l)).rgb;}\n' : TNF) : 'uniform vec3 uMean[10];\nvec3 TX(vec2 p,float l){return vec3(0.2);}\n' + TNF;
+    const TEXF = G.renderer.capabilities.isWebGL2 ? 'precision highp sampler2DArray; uniform sampler2DArray uTx, uTn; uniform vec3 uMean[10];\nvec3 TX(vec2 p,float l){return texture(uTx,vec3(p,l)).rgb;}\n' + 'vec3 TN(vec2 p,float l){return texture(uTn,vec3(p,l)).rgb;}\n' : 'uniform vec3 uMean[10];\nvec3 TX(vec2 p,float l){return vec3(0.2);}\n' + TNF;
     // what a window reflects: sky above a made-up row of buildings
     const CITY = 'uniform vec3 uHor, uTop;\nvec3 cityRef(vec3 r, vec2 at){ float az = atan(r.z,r.x)*6.0, i = floor(az); vec2 bk = floor(at/40.0); float h = 0.10+0.42*hh(vec2(i,bk.x+bk.y*7.0)); vec3 sky = mix(uHor,uTop,sqrt(clamp(r.y,0.0,1.0))); vec3 bl = uHor*(0.14+0.2*hh(vec2(i,9.0)))*(0.7+0.5*step(0.45,fract(az*9.0))*step(0.4,fract(r.y*34.0))); return mix(bl,sky,smoothstep(h-0.012,h+0.012,r.y)); }\n';
     const worldMat = G.worldMat = function (mat, frag, vert) {
@@ -246,11 +246,10 @@
     W.lampMat = new THREE.MeshStandardMaterial({ color: 0xfff2d0, emissive: 0xffc98a, emissiveIntensity: 0.3 });
     W.signMat = new THREE.MeshBasicMaterial({ color: 0xffffff, map: signTex() });
     W.signMat.onBeforeCompile = sh => { sh.vertexShader = 'attribute vec4 aT;\n' + sh.vertexShader.replace('#include <uv_vertex>', 'vUv = vec2(uv.x, (uv.y + aT.x) / 16.0);'); };
-    W.leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, side: hi ? THREE.DoubleSide : THREE.FrontSide, flatShading: !hi });
-    if (hi) { W.leafMat.map = leafTex(); W.leafMat.alphaTest = 0.45; }
+    W.leafMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, side: THREE.DoubleSide, map: leafTex(), alphaTest: 0.45 });
     worldMat(W.leafMat, 'diffuseColor.rgb *= 0.6+0.75*nn(vWP.xz*1.7+vWP.y); totalEmissiveRadiance += diffuseColor.rgb*0.10*(1.0-uNight); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8,0.85,0.9), uSnow*smoothstep(0.1,0.7,vWN.y)*0.8);',
       '#ifdef USE_INSTANCING\n float sw = sin(uTime*1.7+instanceMatrix[3].x*0.7+position.y*2.0)+0.5*sin(uTime*4.3+instanceMatrix[3].z+position.x*5.0); transformed.xz += sw*0.06*uWind*(0.6+position.y*0.4);\n#endif');
-    if (hi) { const ob = W.leafMat.onBeforeCompile; W.leafMat.onBeforeCompile = sh => { ob(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); }; }
+    { const ob = W.leafMat.onBeforeCompile; W.leafMat.onBeforeCompile = sh => { ob(sh); sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0')); }; }
     W.box = new THREE.BoxGeometry(1, 1, 1);
     // ground texture: one 40 m block
     const cv = document.createElement('canvas'), k2 = hi ? 2 : 1; cv.width = cv.height = 1024 * k2; const g = cv.getContext('2d'); g.scale(k2, k2); const s = 1024 / 40;
@@ -266,7 +265,7 @@
     for (let x = 15; x < 35; x += 5.5) { g.fillRect(x * s, 8.9 * s, 0.1 * s, 0.9 * s); g.fillRect(0.2 * s, x * s, 0.9 * s, 0.1 * s); }
     const tex = W.groundTex = new THREE.CanvasTexture(cv);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping; 
-    tex.anisotropy = Math.min(hi ? 8 : 4, G.renderer.capabilities.getMaxAnisotropy());
+    tex.anisotropy = Math.min(hi ? 4 : 2, G.renderer.capabilities.getMaxAnisotropy());
     W.groundMat = worldMat(new THREE.MeshStandardMaterial({ map: tex, color: 0xffffff, roughness: 0.93, metalness: 0, emissive: 0x000000 }), `
       vec2 q = vWP.xz, b = mod(q, 40.0); float road = 1.0-step(10.0,b.x)*step(10.0,b.y); float fw = fwidth(q.x)+fwidth(q.y), near = 1.0-smoothstep(0.02,0.14,fw);
       vec4 mk = vec4(diffuseColor.rgb,1.0); // painted mask: white lines, yellow lines, cracks and patches
@@ -300,16 +299,16 @@
     for (let i = 0; i < N; i++) u.uMean.value.push(new V(...(G.renderer.capabilities.isWebGL2 ? T[i] ? T[i].m : FALL[i] : [0.2, 0.2, 0.2])));
     if (!G.renderer.capabilities.isWebGL2) return;
     const s8 = v => Math.round(255 * (v < 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055));
-    const mk = (d, s, srgb) => { const t = new THREE.DataArrayTexture(d, s, s, N); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = Math.min(G.quality > 0 ? 6 : 4, G.renderer.capabilities.getMaxAnisotropy()); if (srgb) t.encoding = THREE.sRGBEncoding; t.needsUpdate = true; return t; };
+    const mk = (d, s, srgb) => { const t = new THREE.DataArrayTexture(d, s, s, N); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = Math.min(G.quality > 0 ? 4 : 2, G.renderer.capabilities.getMaxAnisotropy()); if (srgb) t.encoding = THREE.sRGBEncoding; t.needsUpdate = true; return t; };
     const d0 = new Uint8Array(N * 4), d1 = new Uint8Array(N * 4); for (let i = 0; i < N; i++) { const m = u.uMean.value[i]; d0.set([s8(m.x), s8(m.y), s8(m.z), 255], i * 4); d1.set([128, 128, 220, 255], i * 4); }
     u.uTx.value = mk(d0, 1, true); u.uTn.value = mk(d1, 1, false); // plain colours until the photos are decoded
     if (T.length < N) return;
     const load = async (key, size, uni, srgb) => {
       const cv = document.createElement('canvas'); cv.width = cv.height = size; const g = cv.getContext('2d', { willReadFrequently: true }), data = new Uint8Array(size * size * 4 * N);
-      for (let i = 0; i < N; i++) { const im = new Image(); im.src = T[i][key]; await im.decode(); g.drawImage(im, 0, 0, size, size); data.set(g.getImageData(0, 0, size, size).data, i * size * size * 4); T[i][key] = null; }
+      for (let i = 0; i < N; i++) { const im = new Image(); im.src = T[i][key]; await im.decode(); g.drawImage(im, 0, 0, size, size); data.set(g.getImageData(0, 0, size, size).data, i * size * size * 4); T[i][key] = null; if (key === 'n') await new Promise(r => setTimeout(r, 90)); } // one at a time, the game is already running
       const old = uni.value; uni.value = mk(data, size, srgb); if (old) old.dispose(); W.texReady = (W.texReady || 0) + 1;
     };
-    load('a', G.quality > 0 ? 1024 : 512, u.uTx, true).then(() => G.quality > 0 ? load('n', 512, u.uTn, false) : 0).catch(e => console.warn('Textures not loaded', e));
+    load('a', G.quality > 0 ? 1024 : 512, u.uTx, true).then(() => load('n', G.quality > 0 ? 512 : 256, u.uTn, false)).catch(e => console.warn('Textures not loaded', e));
   }
   const SHOPS = ['CAFE LUNA', 'PIZZA', 'BOOKS', 'HOTEL', 'CITY BANK', 'DELI', 'BAR 24', 'GYM', 'PHARMACY', 'TOYS', 'MUSIC', 'CINEMA', 'BAKERY', 'NOODLES', 'FLOWERS', 'HARDWARE'];
   function signTex() {
@@ -331,7 +330,6 @@
     const t = new THREE.CanvasTexture(cv); t.encoding = THREE.sRGBEncoding; return t;
   }
   function crownGeo() {
-    if (G.quality < 1) return new THREE.IcosahedronGeometry(1, 1);
     const r = G.mulberry(5), pos = [], nor = [], uv = [], idx = [], n = 44, a = new V(), b = new V(), c = new V(), d = new V(), q = new THREE.Quaternion();
     for (let i = 0; i < n; i++) {
       const y = 1 - 2 * (i + 0.5) / n, an = i * 2.39996, rr = Math.sqrt(1 - y * y), R = 0.55 + r() * 0.35; c.set(Math.cos(an) * rr, y, Math.sin(an) * rr); d.copy(c).multiplyScalar(R);
@@ -376,8 +374,8 @@
     const M = N + 8, size = M * B;
     W.groundTex.repeat.set(M, M);
     W.ground = add(new THREE.Mesh(new THREE.PlaneGeometry(size, size), W.groundMat));
-    W.ground.rotation.x = -Math.PI / 2; W.ground.receiveShadow = G.quality > 0;
-    W.water = add(new THREE.Mesh(new THREE.PlaneGeometry(size, size), W.waterMat)); W.water.receiveShadow = G.quality > 0; W.water.rotation.x = -Math.PI / 2; W.water.position.y = -6; W.water.visible = false;
+    W.ground.rotation.x = -Math.PI / 2; W.ground.receiveShadow = G.shadows;
+    W.water = add(new THREE.Mesh(new THREE.PlaneGeometry(size, size), W.waterMat)); W.water.receiveShadow = G.shadows; W.water.rotation.x = -Math.PI / 2; W.water.position.y = -6; W.water.visible = false;
     W.facade = add(G.mkSurf(W.box, W.facadeMat, 7500, true));
     W.plain = add(G.mkSurf(W.box, W.plainMat, 7000, true));
     W.glass = add(G.mkInst(W.box, W.glassMat, 5000, false)); W.glass.renderOrder = 1;
@@ -385,10 +383,10 @@
       const a = [], uv = [], ix = []; for (let k = 0; k < 3; k++) { const c = Math.cos(k * 1.047) * 0.5, s = Math.sin(k * 1.047) * 0.5, o = k * 4; a.push(-c, 0, -s, c, 0, s, c, 0.42, s, -c, 0.42, -s); uv.push(0, 0, 1, 0, 1, 1, 0, 1); ix.push(o, o + 1, o + 2, o, o + 2, o + 3); }
       const g = W.bladeG = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(a, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(ix); g.computeVertexNormals();
     }
-    W.grass = add(G.mkInst(W.bladeG, W.grassMat, 5000, false)); W.grass.receiveShadow = G.quality > 0;
+    W.grass = add(G.mkInst(W.bladeG, W.grassMat, 5000, false)); W.grass.receiveShadow = G.shadows;
     W.trunk = add(G.mkInst(new THREE.CylinderGeometry(0.13, 0.24, 1, 9), W.trunkMat, 500, true));
     W.crown = add(G.mkInst(W.crownG || (W.crownG = crownGeo()), W.leafMat, 1500, true));
-    W.ladder = add(G.mkInst(W.ladG || (W.ladG = ladderGeo()), W.ladMat || (W.ladMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.35 })), 2800, false)); W.ladder.receiveShadow = G.quality > 0;
+    W.ladder = add(G.mkInst(W.ladG || (W.ladG = ladderGeo()), W.ladMat || (W.ladMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55, metalness: 0.35 })), 2800, false)); W.ladder.receiveShadow = G.shadows;
     W.pole = add(G.mkInst(new THREE.CylinderGeometry(0.09, 0.12, 1, 6), new THREE.MeshStandardMaterial({ color: 0x2c3036, roughness: 0.5, metalness: 0.7 }), 300, true));
     W.lamp = add(G.mkInst(W.box, W.lampMat, 700, false));
     W.sign = add(G.mkSurf(W.box, W.signMat, 400, false));
@@ -449,10 +447,10 @@
       }
     }
     for (const m of [W.facade, W.plain, W.trunk, W.crown, W.pole, W.lamp, W.sign, W.sig, W.glass, W.grass, W.ladder]) { if (m.userData.aT) m.userData.aT.needsUpdate = true; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
-    W.pkTimer = 0; if (G.quality < 1) makeViews();
+    W.pkTimer = 0; makeViews(); makeCast();
   };
 
-  // ---------- drawing only what is in view (phones) ----------
+  // ---------- drawing only what is in view ----------
   // The meshes above stay the truth for the whole city. What gets drawn is a copy holding just the blocks in front of the
   // camera, nearest first, made again when the camera has turned or moved a little or something in the city changed.
   const FAR = { trunk: 190, crown: 260, ladder: 80, pole: 150, sig: 150, glass: 100, sign: 190, lamp: 260 }, CN = 20, CS = 40;
@@ -460,9 +458,10 @@
   let views = [], tick = 0, vFov = 0, vAsp = 0;
   function makeViews() {
     views = []; vP.set(1e9, 0, 0);
-    for (const k of ['facade', 'plain', 'glass', 'trunk', 'crown', 'ladder', 'pole', 'lamp', 'sign', 'sig']) {
+    const hi = G.quality > 0; W.ground.renderOrder = 0.5; // most of it is hidden behind the houses, so it comes after them
+    for (const k of ['facade', 'plain', 'glass', 'trunk', 'crown', 'ladder', 'pole', 'lamp', 'sign', 'sig', 'grass']) {
       const b = W[k], aT = b.userData.aT, v = add(aT ? G.mkSurf(b.geometry, b.material, b.userData.cap, false) : G.mkInst(b.geometry, b.material, b.userData.cap, false));
-      v.renderOrder = b.renderOrder; b.visible = false; views.push({ b, v, far: FAR[k] || 1e9, small: k === 'plain', ver: -1, at: -9 });
+      v.renderOrder = b.renderOrder; v.receiveShadow = b.receiveShadow; b.visible = false; views.push({ b, v, far: hi ? k === 'grass' ? 130 : 1e9 : FAR[k] || 1e9, small: !hi && k === 'plain', ver: -1, at: -9 });
     }
   }
   W.cull = function () {
@@ -503,6 +502,32 @@
     }
   };
 
+  // ---------- what throws shadows ----------
+  // Copies of the blocks that can reach the shadow map around you. They are only switched on while the shadow map is drawn, so
+  // neither the far side of the city nor anything hidden from the camera is ever drawn for nothing.
+  const CAST = ['facade', 'plain', 'trunk', 'crown', 'pole']; let castL = [], castT = 0; const cAt = new V(1e9, 0, 0), cR = new V(), cU = new V();
+  function makeCast() {
+    castL = []; cAt.set(1e9, 0, 0); if (!G.shadows) return;
+    for (const k of CAST) { const b = W[k], v = add(G.mkInst(b.geometry, b.material, k === 'crown' ? 700 : 2600, false)); b.castShadow = false; v.castShadow = true; v.visible = false; v.userData.cast = true; if (k === 'facade' || k === 'plain') v.material = W.boxM || (W.boxM = new THREE.MeshBasicMaterial()); castL.push({ b, v, ver: -1, at: -99, small: k === 'plain' }); }
+  }
+  W.casters = on => { for (const w of castL) w.v.visible = on && w.v.count > 0; };
+  W.cast = function (p, R, U) {
+    castT++; const all = p.distanceToSquared(cAt) > 25 || R.dot(cR) < 0.9995 || U.dot(cU) < 0.9995; if (all) { cAt.copy(p); cR.copy(R); cU.copy(U); }
+    const e = G.shadowR + 5.5, pr = cAt.dot(cR), pu = cAt.dot(cU), lo = G.quality < 1;
+    for (const w of castL) {
+      const b = w.b, ver = b.instanceMatrix.version; if (!all && (ver === w.ver || castT - w.at < 4)) continue; w.ver = ver; w.at = castT;
+      const A = b.instanceMatrix.array, B = w.v.instanceMatrix.array, cap = w.v.userData.cap; let n = 0;
+      for (let i = 0, o = 0, N = b.count; i < N && n < cap; i++, o += 16) {
+        const sy = Math.abs(A[o + 5]); if (sy === 0 && A[o] === 0) continue; const sx = Math.abs(A[o]) + Math.abs(A[o + 8]), sz = Math.abs(A[o + 2]) + Math.abs(A[o + 10]);
+        if (w.small && (sx * sy + sz * sy + sx * sz < (lo ? 0.5 : 0.06))) continue; // too small to leave a shadow
+        const x = A[o + 12], y = A[o + 13], z = A[o + 14], r = (sx + sy + sz) * 0.5 + 0.3; // half size, generous
+        if (Math.abs(x * cR.x + y * cR.y + z * cR.z - pr) > e + r || Math.abs(x * cU.x + y * cU.y + z * cU.z - pu) > e + r) continue;
+        for (let k = 0, a = n * 16; k < 16; k++) B[a + k] = A[o + k]; n++;
+      }
+      w.v.count = n; w.v.instanceMatrix.updateRange.count = n * 16; w.v.instanceMatrix.needsUpdate = true;
+    }
+  };
+
   function prop(kind, x, z, h, parts, r, color) { W.props.push({ kind, x, z, h, parts, color, alive: true, col: W.addCol(x - r, 0, z - r, x + r, h, z + r, null) }); }
   function lampAt(x, z) {
     const L = []; surf(-1);
@@ -514,9 +539,8 @@
   function tree(x, z, s, rng) {
     const L = [], h = 2.2 * s + rng();
     inst(W.trunk, x, h / 2 + 0.3, z, s, h + 0.6, s, 0xffffff, L);
-    _c.setHSL(0.19 + Math.random() * 0.09, 0.36 + Math.random() * 0.1, G.quality > 0 ? 0.26 + Math.random() * 0.12 : 0.13 + Math.random() * 0.05); const hx = _c.getHex();
-    if (G.quality > 0) { const n = 3; for (let i = 0; i < n; i++) { const a = i / n * 6.28 + Math.random() * 2, o = 0.55 * s; inst(W.crown, x + Math.cos(a) * o, h + (0.8 + Math.random() * 0.7) * s, z + Math.sin(a) * o, 1.25 * s, (1.05 + Math.random() * 0.3) * s, 1.25 * s, hx, L, Math.random() * 6); } }
-    else inst(W.crown, x, h + 1.1 * s, z, 1.6 * s, 1.5 * s + Math.random() * 0.6, 1.6 * s, hx, L);
+    _c.setHSL(0.19 + Math.random() * 0.09, 0.36 + Math.random() * 0.1, 0.26 + Math.random() * 0.12); const hx = _c.getHex();
+    { const n = G.quality > 0 ? 3 : 2; for (let i = 0; i < n; i++) { const a = i / n * 6.28 + Math.random() * 2, o = 0.55 * s; inst(W.crown, x + Math.cos(a) * o, h + (0.8 + Math.random() * 0.7) * s, z + Math.sin(a) * o, 1.25 * s, (1.05 + Math.random() * 0.3) * s, 1.25 * s, hx, L, Math.random() * 6); } }
     prop('tree', x, z, h, L, 0.22, 0x5b4030);
   }
   W.breakProp = function (p, dir) {

@@ -75,7 +75,7 @@
   const LC = [0x8a6a2c, 0x9c5a22, 0x6f7a2e, 0xb0a894, 0x7a4a24];
   function initLitter() {
     const g = new THREE.PlaneGeometry(0.13, 0.09); g.rotateX(-Math.PI / 2);
-    litM = G.mkInst(g, new THREE.MeshStandardMaterial({ roughness: 0.95, side: THREE.DoubleSide }), 150, false); litM.receiveShadow = G.quality > 0; G.scene.add(litM);
+    litM = G.mkInst(g, new THREE.MeshStandardMaterial({ roughness: 0.95, side: THREE.DoubleSide }), 150, false); litM.receiveShadow = G.shadows; G.scene.add(litM);
     const n = G.quality > 0 ? 110 : 40; for (let i = 0; i < 150; i++) lit.push({ p: new V(0, -50, 0), v: new V(), r: new V(Math.random() * 6, Math.random() * 6, Math.random() * 6), w: rs(6), on: i < n, s: 0.7 + Math.random() * 0.9, c: G.pick(LC), t: 0 });
     L.litN = n;
   }

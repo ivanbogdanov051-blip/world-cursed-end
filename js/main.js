@@ -280,30 +280,25 @@
   }
 
   // ---------- main loop ----------
-  let last = performance.now(), perfAcc = 0, perfN = 0, perfT = 0, lastCss = '', good = 0, shadowSkip = 2, frame = 0, work = 0;
-  // Phones: keep the picture sharp and only give up sharpness when that really makes the game faster.
-  let pT = 0, pN = 0, pWas = 0, pPrev = 0, pHold = 3, pGood = 0, pNeed = 3;
-  function tunePhone(raw) {
+  let last = performance.now(), lastCss = ''; let SKIP = G.isMobile ? 3 : 2, shadowSkip = SKIP, frame = 0;
+  // When it is too slow, give up one thing at a time (drawn dots first, then effects) and take it back if that did not help,
+  // for example because the battery saver only allows 30 pictures a second.
+  let pT = 0, pN = 0, pWas = 0, pUndo = null, pHold = 3, pGood = 0, pNeed = 3;
+  function tune(raw) {
     pT += Math.min(raw, 0.25); pN++; if (pT < 2) return;
-    const avg = pT / pN, top = G.basePR; pT = pN = 0; if (pHold > 0) pHold--;
-    if (pWas) { const helped = avg < pWas * 0.94; pWas = 0; if (!helped) { G.setPixelRatio(pPrev); pHold = 15; return; } pNeed = Math.min(30, pNeed * 2); }
+    const avg = pT / pN, top = G.basePR, P = G.post; pT = pN = 0; if (pHold > 0) pHold--;
+    if (pWas) { const helped = avg < pWas * 0.94; pWas = 0; if (!helped) { pUndo(); pHold = 15; return; } pNeed = Math.min(30, pNeed * 2); }
     if (avg > 1 / 50) {
-      pGood = 0; const low = Math.min(top, avg > 1 / 30 ? 1 : 1.2);
-      if (!pHold && G.pr > low + 0.01) { pPrev = G.pr; pWas = avg; G.setPixelRatio(Math.max(low, G.pr * 0.75)); }
-    } else if (avg < 1 / 54 && G.pr < top && ++pGood >= pNeed) { pGood = 0; G.setPixelRatio(Math.min(top, G.pr * 1.15)); }
+      pGood = 0; if (pHold) return; const low = Math.min(top, P.on ? (avg > 1 / 30 ? 0.7 : 0.85) * (G.isMobile ? 1 : 0.85) : avg > 1 / 30 ? 1 : 1.2), pr = G.pr, lv = P.level;
+      if (pr > low + 0.01) { pUndo = () => G.setPixelRatio(pr); G.setPixelRatio(Math.max(low, pr * 0.78)); } else if (P.on && lv > 0) { pUndo = () => { P.level = lv; }; P.level = lv > 2 ? 1 : 0; } else if (shadowSkip < 5) { pUndo = () => { shadowSkip = SKIP; }; shadowSkip = 5; } else return;
+      pWas = avg;
+    } else if (avg < 1 / 54 && ++pGood >= pNeed) { pGood = 0; if (shadowSkip > SKIP) shadowSkip = SKIP; else if (P.on && P.level < P.cap) P.level = P.level < 2 ? 2 : 3; else if (G.pr < top) G.setPixelRatio(Math.min(top, G.pr * 1.15)); }
   }
   function loop(now) {
     requestAnimationFrame(loop);
     if (G.isMobile && now - last < 10) return; // 60 pictures a second are plenty on a 120 Hz phone and keep it cool
-    const t0 = performance.now(); let dt = (now - last) / 1000; last = now; const phone = G.isMobile && !G.post.on; if (phone) tunePhone(dt);
+    let dt = (now - last) / 1000; last = now; tune(dt);
     if (!(dt > 0)) dt = 0.016; dt = Math.min(dt, 0.05);
-    // adaptive resolution
-    perfAcc += dt; perfN++; perfT += dt;
-    if (perfT > 2 && !phone) {
-      const avg = perfAcc / perfN, P = G.post, busy = work / perfN / 1000 > avg * 0.6; perfAcc = 0; perfN = 0; perfT = 0; work = 0;
-      if (avg > 1 / 46) { good = 0; if (busy && G.pr <= G.basePR * 0.8) { /* the game itself is the slow part: a blurrier picture would not help */ } else if (G.pr > G.basePR * 0.8) G.setPixelRatio(G.pr * 0.9); else if (P.on && P.level > 1) P.level--; else if (G.pr > 0.55) G.setPixelRatio(Math.max(0.55, G.pr * 0.88)); else if (P.on && P.level > 0) P.level--; else if (G.renderer.shadowMap.enabled && avg > 1 / 30) shadowSkip = 3; }
-      else if (avg < 1 / 56 && ++good >= 4) { good = 0; if (G.pr < G.basePR * 0.8) G.setPixelRatio(Math.min(G.basePR * 0.8, G.pr * 1.08)); else if (P.on && P.level < P.cap) P.level++; else if (G.pr < G.basePR) G.setPixelRatio(Math.min(G.basePR, G.pr * 1.06)); }
-    }
     G.rdt = dt; G.resetMods(); G.life.mods(G.mods); G.chaos.applyMods(G.mods);
     const m = G.mods, sdt = dt * m.timeScale;
     G.time += sdt;
@@ -325,8 +320,8 @@
     const css = m.css.trim();
     if (css !== lastCss) { lastCss = css; G.renderer.domElement.style.filter = css || 'none'; }
     G.chars.render(); G.phys.render(); G.items.render();
-    const sm = G.renderer.shadowMap; sm.autoUpdate = false; if (frame++ % shadowSkip === 0) sm.needsUpdate = true; // shadows refresh every second frame
-    G.world.cull(); work += performance.now() - t0;
+    const sm = G.renderer.shadowMap; sm.autoUpdate = false; if (frame++ % shadowSkip === 0) sm.needsUpdate = true; // shadows refresh every second or third frame
+    G.world.cull();
     G.post.render();
     if (Gm.state === 'play') G.ui.update(dt);
     if (saveT > 0) { saveT -= dt; if (saveT <= 0) persist(); }

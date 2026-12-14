@@ -125,7 +125,7 @@
   };
   F.onResize = function () {
     if (!F.N) return;
-    const s = G.renderer.domElement.height / (2 * Math.tan(G.camera.fov * Math.PI / 360));
+    const s = G.vh * G.pr / (2 * Math.tan(G.camera.fov * Math.PI / 360));
     F.N.mat.uniforms.uScale.value = s; F.A.mat.uniforms.uScale.value = s;
   };
 
