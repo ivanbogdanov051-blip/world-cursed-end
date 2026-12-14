@@ -695,12 +695,12 @@
   }
   // every kind of damage to a building goes through here
   W.hurt = function (b, dmg, p, owner) {
-    if (!b.alive || b.fall || b.shop || !(dmg > 0)) return; b.hp -= dmg * W.armor(b); const me = owner && owner === G.player;
+    if (!b.alive || b.fall || b.shop || !(dmg > 0)) return; b.hp -= dmg * W.armor(b, owner); const me = owner && owner === G.player; if (me) G.home.wronged(b);
     if (b.hp <= 0) { W.destroyBuilding(b, p); if (me) { G.game.addScore(10); G.ui.feed('You brought down a building'); } return; }
     const fl = Math.round((b.h0 - 4.2) / 3.6), want = Math.floor((1 - b.hp / b.maxHp) * fl * 0.75); if (want > b.lost) { W.loseStoreys(b, want); if (me) G.game.addScore(2); }
   };
-  W.blastWalls = function (b, p, r, dmg) {
-    dmg *= W.armor(b);
+  W.blastWalls = function (b, p, r, dmg, owner) {
+    dmg *= W.armor(b, owner);
     for (const q of b.panels) { if (q.off) continue; const hx = q.ax === 1 ? 0.2 : q.w / 2, hz = q.ax === 1 ? q.w / 2 : 0.2, d = Math.hypot(Math.max(0, Math.abs(p.x - q.x) - hx), Math.max(0, q.y0 - p.y, p.y - q.y1), Math.max(0, Math.abs(p.z - q.z) - hz)); if (d > r) continue; q.hp -= dmg * (1 - d / r); if (q.hp <= 0) W.breakPanel(b, q, p); if (!b.alive) return; }
   };
 
@@ -769,7 +769,8 @@
     }
   }
   // how much of any damage gets through: the owner can pay for stronger walls (home.js)
-  W.armor = b => b.home ? 1 / (1 + 1.2 * b.home.up.w) : 1;
+  // without an owner it was a disaster or a monster, and the disaster shield helps too
+  W.armor = (b, owner) => b.home ? 1 / (1 + 1.2 * b.home.up.w) * (owner ? 1 : G.home.calm(b)) : 1;
   W.repair = function (b) {
     if (!b.alive) { raise(b); flush(); return; } mend(b); for (const p of b.panes) { p.on = true; W.glass.setMatrixAt(p.i, p.m); } W.glass.instanceMatrix.needsUpdate = true; flush(); W.plain.instanceColor.needsUpdate = true;
   };
@@ -804,7 +805,7 @@
       const dx = Math.max(Math.abs(p.x - b.x) - b.w / 2, 0), dz = Math.max(Math.abs(p.z - b.z) - b.d / 2, 0), dy = Math.max(p.y - b.h, 0);
       const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       if (d > r) continue;
-      W.hurt(b, dmg * mine * (1 - d / r * 0.7), src || p, owner); if (b.alive && p.y < 4.2 + r && dmg < 1e5) W.blastWalls(b, p, r * 0.85, dmg * mine);
+      W.hurt(b, dmg * mine * (1 - d / r * 0.7), src || p, owner); if (b.alive && p.y < 4.2 + r && dmg < 1e5) W.blastWalls(b, p, r * 0.85, dmg * mine, owner);
     }
   };
   W.buildingAt = function (p) {

@@ -215,7 +215,7 @@
       c.lerp(new THREE.Color(0x9a948a), 0.5); G.fx.N.spawn(p.x, p.y, p.z, n.x * 1.4, n.y + 0.4, n.z * 1.4, c, 0.25, 0.8, -0.1, 2, 0.9, 0.5, 1);
     } else G.fx.puff(p, 0x8a8478, 3, 0.25);
     if (col && col.door) G.home.hitDoor(col.door, it.dmg * (it.b.bld ? 1.6 : 0.5), owner);
-    if (col && col.owner && col.owner.alive && !col.owner.shop) { const b = col.owner; G.world.hurt(b, it.dmg * (it.b.bld ? 1.6 : 0.12), p.clone(), owner); if (col.pn && b.alive) { col.pn.hp -= it.dmg * (it.b.bld ? 1.6 * it.b.bld : 0.2) * G.world.armor(b); if (col.pn.hp <= 0) G.world.breakPanel(b, col.pn, owner ? owner.pos : null); } }
+    if (col && col.owner && col.owner.alive && !col.owner.shop) { const b = col.owner; G.world.hurt(b, it.dmg * (it.b.bld ? 1.6 : 0.12), p.clone(), owner); if (col.pn && b.alive) { col.pn.hp -= it.dmg * (it.b.bld ? 1.6 * it.b.bld : 0.2) * G.world.armor(b, owner); if (col.pn.hp <= 0) G.world.breakPanel(b, col.pn, owner ? owner.pos : null); } }
     It.applyMod(it.m.k, it, owner, p, null, d, 1);
   }
   function homing(owner, o, d, cone) {
