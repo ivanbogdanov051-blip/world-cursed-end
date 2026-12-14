@@ -266,7 +266,7 @@
     for (let x = 15; x < 35; x += 5.5) { g.fillRect(x * s, 8.9 * s, 0.1 * s, 0.9 * s); g.fillRect(0.2 * s, x * s, 0.9 * s, 0.1 * s); }
     const tex = W.groundTex = new THREE.CanvasTexture(cv);
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping; 
-    tex.anisotropy = Math.min(hi ? 8 : 2, G.renderer.capabilities.getMaxAnisotropy());
+    tex.anisotropy = Math.min(hi ? 8 : 4, G.renderer.capabilities.getMaxAnisotropy());
     W.groundMat = worldMat(new THREE.MeshStandardMaterial({ map: tex, color: 0xffffff, roughness: 0.93, metalness: 0, emissive: 0x000000 }), `
       vec2 q = vWP.xz, b = mod(q, 40.0); float road = 1.0-step(10.0,b.x)*step(10.0,b.y); float fw = fwidth(q.x)+fwidth(q.y), near = 1.0-smoothstep(0.02,0.14,fw);
       vec4 mk = vec4(diffuseColor.rgb,1.0); // painted mask: white lines, yellow lines, cracks and patches
@@ -300,7 +300,7 @@
     for (let i = 0; i < N; i++) u.uMean.value.push(new V(...(G.renderer.capabilities.isWebGL2 ? T[i] ? T[i].m : FALL[i] : [0.2, 0.2, 0.2])));
     if (!G.renderer.capabilities.isWebGL2) return;
     const s8 = v => Math.round(255 * (v < 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055));
-    const mk = (d, s, srgb) => { const t = new THREE.DataArrayTexture(d, s, s, N); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = Math.min(G.quality > 0 ? 6 : 2, G.renderer.capabilities.getMaxAnisotropy()); if (srgb) t.encoding = THREE.sRGBEncoding; t.needsUpdate = true; return t; };
+    const mk = (d, s, srgb) => { const t = new THREE.DataArrayTexture(d, s, s, N); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = Math.min(G.quality > 0 ? 6 : 4, G.renderer.capabilities.getMaxAnisotropy()); if (srgb) t.encoding = THREE.sRGBEncoding; t.needsUpdate = true; return t; };
     const d0 = new Uint8Array(N * 4), d1 = new Uint8Array(N * 4); for (let i = 0; i < N; i++) { const m = u.uMean.value[i]; d0.set([s8(m.x), s8(m.y), s8(m.z), 255], i * 4); d1.set([128, 128, 220, 255], i * 4); }
     u.uTx.value = mk(d0, 1, true); u.uTn.value = mk(d1, 1, false); // plain colours until the photos are decoded
     if (T.length < N) return;

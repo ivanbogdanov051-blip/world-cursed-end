@@ -279,14 +279,25 @@
 
   // ---------- main loop ----------
   let last = performance.now(), perfAcc = 0, perfN = 0, perfT = 0, lastCss = '', good = 0, shadowSkip = 2, frame = 0, work = 0;
+  // Phones: keep the picture sharp and only give up sharpness when that really makes the game faster.
+  let pT = 0, pN = 0, pWas = 0, pPrev = 0, pHold = 3, pGood = 0, pNeed = 3;
+  function tunePhone(raw) {
+    pT += Math.min(raw, 0.25); pN++; if (pT < 2) return;
+    const avg = pT / pN, top = G.basePR; pT = pN = 0; if (pHold > 0) pHold--;
+    if (pWas) { const helped = avg < pWas * 0.94; pWas = 0; if (!helped) { G.setPixelRatio(pPrev); pHold = 15; return; } pNeed = Math.min(30, pNeed * 2); }
+    if (avg > 1 / 42) {
+      pGood = 0; const low = Math.min(top, avg > 1 / 28 ? 1 : 1.3);
+      if (!pHold && G.pr > low + 0.01) { pPrev = G.pr; pWas = avg; G.setPixelRatio(Math.max(low, G.pr * 0.75)); }
+    } else if (avg < 1 / 54 && G.pr < top && ++pGood >= pNeed) { pGood = 0; G.setPixelRatio(Math.min(top, G.pr * 1.15)); }
+  }
   function loop(now) {
     requestAnimationFrame(loop);
     if (G.isMobile && now - last < 10) return; // 60 pictures a second are plenty on a 120 Hz phone and keep it cool
-    const t0 = performance.now(); let dt = (now - last) / 1000; last = now;
+    const t0 = performance.now(); let dt = (now - last) / 1000; last = now; const phone = G.isMobile && !G.post.on; if (phone) tunePhone(dt);
     if (!(dt > 0)) dt = 0.016; dt = Math.min(dt, 0.05);
     // adaptive resolution
     perfAcc += dt; perfN++; perfT += dt;
-    if (perfT > 2) {
+    if (perfT > 2 && !phone) {
       const avg = perfAcc / perfN, P = G.post, busy = work / perfN / 1000 > avg * 0.6; perfAcc = 0; perfN = 0; perfT = 0; work = 0;
       if (avg > 1 / 46) { good = 0; if (busy && G.pr <= G.basePR * 0.8) { /* the game itself is the slow part: a blurrier picture would not help */ } else if (G.pr > G.basePR * 0.8) G.setPixelRatio(G.pr * 0.9); else if (P.on && P.level > 1) P.level--; else if (G.pr > 0.55) G.setPixelRatio(Math.max(0.55, G.pr * 0.88)); else if (P.on && P.level > 0) P.level--; else if (G.renderer.shadowMap.enabled && avg > 1 / 30) shadowSkip = 3; }
       else if (avg < 1 / 56 && ++good >= 4) { good = 0; if (G.pr < G.basePR * 0.8) G.setPixelRatio(Math.min(G.basePR * 0.8, G.pr * 1.08)); else if (P.on && P.level < P.cap) P.level++; else if (G.pr < G.basePR) G.setPixelRatio(Math.min(G.basePR, G.pr * 1.06)); }

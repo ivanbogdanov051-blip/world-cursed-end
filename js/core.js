@@ -58,8 +58,10 @@ window.G = window.G || {};
   G.initRenderer = function () {
     const canvas = document.getElementById('c');
     const hi = G.quality > 0; if (!hi) cheapLight();
-    const r = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
-    G.basePR = Math.min(devicePixelRatio || 1, hi ? 1.5 : 1.15);
+    const r = new THREE.WebGLRenderer({ canvas, antialias: G.isMobile && !hi, powerPreference: 'high-performance', stencil: false });
+    const dpr = devicePixelRatio || 1, area = Math.max(1, innerWidth * innerHeight);
+    // phones have small, very dense screens: draw up to 2 x 2 dots per point, with smooth edges, but never more than about 2 million dots (tablets)
+    G.basePR = G.isMobile ? Math.min(dpr, hi ? 1.5 : 2, Math.max(1, Math.sqrt(2.2e6 / area))) : Math.min(dpr, hi ? 1.5 : 1.15);
     G.pr = G.basePR;
     r.setPixelRatio(G.pr);
     r.setSize(innerWidth, innerHeight);
