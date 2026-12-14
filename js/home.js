@@ -339,7 +339,7 @@
 
   // ---------- the panel ----------
   const esc = s => G.esc(s); let html = '', sure = 0;
-  function open(k, a, b) { if ($('peco').hidden) G.ui.toggle('peco'); E.view = { k, a, b }; html = ''; sure = 0; paint(); }
+  function open(k, a, b) { if ($('peco').hidden) G.ui.toggle('peco'); E.view = { k, a, b }; html = ''; sure = 0; paint(); $('peco').scrollTop = 0; }
   E.close = function () { if (!E.view) return; E.view = null; $('peco').hidden = true; };
   const name = id => `<b style="color:${It.RAR[It.ITEMS[id].rar].c}">${esc(It.ITEMS[id].name)}</b>`;
   const row = (id, am, act, label, dis, extra) => { const ds = It.describe(id); return `<div class="er"><p>${name(id)}<small>${It.RAR[It.ITEMS[id].rar].n}${uses(It.ITEMS[id]) && am < It.ITEMS[id].ammo ? ', ' + am + ' left' : ''} · ${esc(ds.s)}${extra ? '<br>' + esc(ds.d) : ''}</small></p><button data-a="${act}" ${dis ? 'disabled' : ''}>${label}</button></div>`; };
@@ -373,7 +373,7 @@
   function act(a) {
     const [k, x, id] = a.split(':'), p = me(), v = E.view; if (!v || !p || p.dead) return; const slot = p.inv[x], right = slot && slot.id === +id;
     const sell = s => { const c = worth(s.id, s.ammo); It.removeSlot(p, s); return c; }, h = mine();
-    if (k === 'tab') v.a = x === 'house' ? null : x;
+    if (k === 'tab') { v.a = x === 'house' ? null : x; $('peco').scrollTop = 0; }
     else if (k === 'buy') { const i = stock.L[x]; if (p.inv.length >= It.SLOTS) feed('Your bag is full'); else if (!stock.sold.has(+x) && pay(price(i))) { stock.sold.add(+x); p.sel = receive([i, 1e9]); if (stock.show[x] && +x < 3) stock.show[x].act = false; feed('Bought ' + It.ITEMS[i].name); G.fx.sparkle(p.pts[1], 1, It.ITEMS[i].col.getHex(), 30); } }
     else if (k === 'sell' && right) { E.earn(sell(slot)); G.sfx('pick', null, 0.8, 1.3); }
     else if (k === 'junk') { let c = 0; for (const s of p.inv.slice()) if (It.ITEMS[s.id].rar < 3) c += sell(s); if (c) { E.earn(c, 'for your items'); G.sfx('pick', null, 0.8, 1.3); } }

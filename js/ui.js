@@ -23,7 +23,7 @@
     $('bsolo').onclick = () => go('solo');
     $('bplay').onclick = () => go('all');
     // panels
-    $('gemote').innerHTML = G.chars.EMOTES.map((e, i) => `<button data-e="${i}">${esc(e[0])}<small>${i < 9 ? `Key ${i + 1} in this menu` : e[2].dance ? 'Dance' : e[2].loop ? 'Until you move' : 'Gesture'}</small></button>`).join('');
+    $('gemote').innerHTML = G.chars.EMOTES.map((e, i) => `<button data-e="${i}">${esc(e[0])}<small>${i < 9 && !G.isMobile ? `Key ${i + 1} in this menu` : e[2].dance ? 'Dance' : e[2].loop ? 'Until you move' : 'Gesture'}</small></button>`).join('');
     $('gemote').onclick = e => { const b = e.target.closest('button'); if (!b) return; G.game.emote(+b.dataset.e); U.closePanels(); };
     const acts = Object.entries(G.chars.ACTS).filter(([k, a]) => a.ui);
     const keys = { kick: 'F', push: 'G', hold: 'H' };
@@ -244,7 +244,7 @@
         if (t.identifier === jId) { let dx = t.clientX - jx, dy = t.clientY - jy; const d = Math.hypot(dx, dy), m = 50; if (d > m) { dx *= m / d; dy *= m / d; } I.joy.x = dx / m; I.joy.y = dy / m; knob.style.transform = `translate(${dx}px,${dy}px)`; }
         if (t.identifier === lId) { I.mdx += (t.clientX - lx) * 2.2; I.mdy += (t.clientY - ly) * 2.2; lx = t.clientX; ly = t.clientY; }
       }
-      if (e.cancelable) e.preventDefault();
+      if (e.cancelable && !(e.target.closest && e.target.closest('.pan,#menu'))) e.preventDefault(); // menus scroll with the finger
     };
     const onEnd = e => {
       for (const t of e.changedTouches) {
