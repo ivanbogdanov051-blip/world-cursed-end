@@ -63,7 +63,7 @@
       id: o.id || ('n' + (C.seq++)), kind: o.kind || 'npc', type: o.type || o.kind, team: o.team || T.team || 'neutral', name: o.name || '',
       pos: o.pos.clone(), vel: new V(), yaw: o.yaw || 0, yawOff: 0, pitch: 0,
       base: o.scale || T.scale || 1, scale: o.scale || T.scale || 1,
-      hp: o.hp || T.hp || 100, maxHp: o.hp || T.hp || 100, speed: o.speed || T.spd || 4.6,
+      hp: o.hp || T.hp || C.HP, maxHp: o.hp || T.hp || C.HP, speed: o.speed || T.spd || 4.6,
       pts: REST.map(() => new V()), pv: REST.map(() => new V()), old: REST.map(() => new V()), from: REST.map(() => new V()),
       rag: false, ragT: 0, ragMin: 2, blend: 0, onGround: true, air: 0,
       anim: { phase: Math.random() * 6, spd: 0 }, tiltX: 0, tiltZ: 0, sq: 0, sqv: 0, hy: 0, hp2: 0, fl: new V(), flv: new V(), emote: -1, emoteT: 0, act: null,
@@ -321,6 +321,7 @@
   }
 
   // ---------------- damage & effects ----------------
+  C.HP = 200; // health of every player and bot
   C.isLocalPlayer = c => c === G.player;
   C.damage = function (c, dmg, src, opt) {
     if (!c || c.dead || c.removed || dmg <= 0) return;

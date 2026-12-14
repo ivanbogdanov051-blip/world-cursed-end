@@ -1,6 +1,6 @@
 'use strict';
 // Money, houses and the old shop.
-// Anyone can claim an empty building, pay for upgrades (walls, door, chests, generators, bed, guard turrets) and repair it.
+// Anyone can claim an empty building, pay for upgrades (protection, storage, money and comfort) and repair it.
 // The player who runs the city keeps the list of houses: the others ask ('hq'), and everybody gets the result ('hs').
 // Whoever dies drops all items and money; those drops are shared, so whoever is first gets them.
 (function (G) {
@@ -8,19 +8,28 @@
   const E = G.home = { cash: 0, homes: new Map(), piles: [], drops: [], shop: null, view: null, saved: null };
   const $ = id => document.getElementById(id), money = n => '$' + Math.round(n).toLocaleString('en-US');
   const _v = new V(), _o = new V(), _p = new V(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _s = new V(), _e = new THREE.Euler(), _c = new THREE.Color(), _rc = {};
-  const OUT = [[-1, 0], [1, 0], [0, -1], [0, 1]], DW = 2.4, DH = 2.9, CHEST = 10;
+  const OUT = [[-1, 0], [1, 0], [0, -1], [0, 1]], DW = 2.4, DH = 2.9, CHEST = [10, 15, 20];
   const feed = t => G.ui.feed(t), me = () => G.player, mine = () => { const p = me(); return p ? E.of(p.id) : null; };
   E.of = id => { for (const h of E.homes.values()) if (h.o === id) return h; return null; };
 
   // ---------- prices ----------
+  // h starts a new heading in the list
   const UP = E.UP = {
-    w: { n: 'Walls', cost: [300, 700, 1500, 3000, 6000], d: ['Wooden beams', 'Steel plates and corner posts', 'Bars on the windows', 'A steel ring around the house', 'Energy reinforced: one seventh of all damage'] },
+    w: { h: 'Protection', n: 'Walls', cost: [300, 700, 1500, 3000, 6000], d: ['Wooden beams', 'Steel plates and corner posts', 'Bars on the windows', 'A steel ring around the house', 'Energy reinforced: one seventh of all damage'] },
     d: { n: 'Door', cost: [200, 600, 1500], d: ['A wooden door. It opens for you and stays shut for others', 'A steel door, three times as strong', 'A vault door, seven times as strong'] },
-    c: { n: 'Chests', cost: [250, 600, 1200], d: ['A chest for ten items', 'A second chest', 'A third chest'] },
+    t: { n: 'Guard turrets', cost: [900, 2200, 3500, 5000], d: ['Shoots monsters and attackers at your door', 'A second one inside, for thieves', 'Heavy barrels: twice the damage', 'Long range: shoots almost twice as far'] },
+    a: { n: 'Alarm', cost: [400, 900], d: ['Tells you who walks into your house, wherever you are', 'Strong locks: breaking into a chest takes three times as long'] },
+    r: { n: 'Repair robot', cost: [1200, 2500, 4500], d: ['Repairs everything for free, 3 minutes after the first damage', 'Repairs everything 90 seconds after the first damage', 'Repairs everything 40 seconds after the first damage'] },
+    s: { h: 'Money and storage', n: 'Connection with shop', cost: [2500], d: ['Buy and sell from home, without walking to the old shop'] },
     g: { n: 'Generators', cost: [500, 900, 1500, 2400, 3600], d: ['Earns $2 every second', '$4 every second', '$6 every second', '$8 every second', '$10 every second'] },
-    b: { n: 'Bed', cost: [400], d: ['You wake up at home after you die'] },
-    t: { n: 'Guard turrets', cost: [900, 2200], d: ['Shoots monsters and attackers at your door', 'A second one inside, for thieves'] }
+    v: { n: 'Safe', cost: [800, 1800, 4000], d: ['You keep 30% of your money when you die', 'You keep 60% of your money when you die', 'You keep 90% of your money when you die'] },
+    c: { n: 'Chests', cost: [250, 600, 1200], d: ['A chest for ten items', 'A second chest', 'A third chest'] },
+    x: { n: 'Bigger chests', cost: [700, 1600], d: ['Every chest holds 15 items', 'Every chest holds 20 items'] },
+    b: { h: 'Living', n: 'Bed', cost: [400], d: ['You wake up at home after you die'] },
+    m: { n: 'Healing station', cost: [600, 1400, 3000], d: ['Heals you and your team at home, 10 health every second', 'Heals 25 health every second', 'Heals 50 health every second'] },
+    k: { n: 'Workbench', cost: [1000, 2200, 4200], d: ['At home, items that run out get one use back every 20 seconds', 'One use back every 10 seconds', 'One use back every 5 seconds'] }
   };
+  const HEAL = [0, 10, 25, 50], BENCH = [0, 20, 10, 5], ROBOT = [0, 180, 90, 40], SAFE = [0, 0.3, 0.6, 0.9], cap = up => CHEST[up.x || 0];
   const DOORHP = [0, 350, 1050, 2450], VALUE = [10, 25, 70, 160, 350, 900, 4000], KILL = 120, SLAY = { zombie: 6, runner: 10, brute: 60, robot: 20, ghost: 12, goblin: 8, clone: 30, titan: 400 };
   const uses = it => it.b.c !== 'g' && it.ammo;
   const worth = E.worth = (id, am) => { const it = It.ITEMS[id]; return Math.max(5, Math.round(VALUE[it.rar] * G.clamp(it.v || 1, 0.88, 1.25) * (uses(it) ? 0.3 + 0.7 * Math.min(1, am / it.ammo) : 1) / 5) * 5); };
@@ -74,13 +83,19 @@
   const chestParts = col => [[29, WOOD, 0, 0.27, 0, 1.15, 0.5, 0.66], [29, 0x9a683c, 0, 0.6, -0.02, 1.19, 0.18, 0.7], [29, 0x9a683c, 0, 0.71, -0.02, 1.1, 0.08, 0.5], ...[-0.42, 0, 0.42].map(x => [-1, IRON, x, 0.38, 0, 0.09, 0.74, 0.74]), [-1, GOLD, 0, 0.5, 0.37, 0.16, 0.2, 0.05], [-1, col, 0, 0.755, -0.02, 0.9, 0.02, 0.3]];
   const genParts = [[-1, 0x23262b, 0, 0.09, 0, 1.3, 0.18, 0.85], [-1, 0xd98a1f, -0.16, 0.5, 0, 0.8, 0.62, 0.66], [-1, IRON, 0.42, 0.45, 0, 0.36, 0.5, 0.6], ...[0, 1, 2, 3].map(i => [-1, 0x16181b, -0.4 + i * 0.16, 0.5, 0.335, 0.05, 0.44, 0.02]), [-1, STEEL, -0.45, 0.95, -0.2, 0.1, 0.5, 0.1], [-1, 0x23262b, 0.1, 0.86, 0.05, 0.34, 0.12, 0.3], ['glow', 0x6bff8a, 0.1, 0.93, 0.05, 0.26, 0.03, 0.22], ['glow', 0x52d6ff, 0.42, 0.55, 0.31, 0.22, 0.14, 0.02], [-1, GOLD, 0.42, 0.32, 0.31, 0.2, 0.05, 0.03]];
   const bedParts = col => [[29, 0x6e4a30, 0, 0.16, 0.45, 1.15, 0.22, 2.05], [29, 0x6e4a30, 0, 0.5, -0.55, 1.15, 0.9, 0.1], [-1, 0xe8e4da, 0, 0.36, 0.45, 1.05, 0.2, 1.9], [-1, col, 0, 0.4, 0.75, 1.09, 0.2, 1.3], [-1, 0xffffff, 0, 0.5, -0.28, 0.75, 0.14, 0.38]];
+  const shopParts = [[29, 0x6b4a2c, 0, 0.42, 0, 1.3, 0.84, 0.6], [29, 0x8a6238, 0, 0.87, 0, 1.4, 0.07, 0.7], [-1, 0x23262b, 0, 0.98, -0.1, 0.3, 0.16, 0.16], [-1, 0x23262b, 0, 1.36, -0.12, 0.95, 0.64, 0.08], ['glow', 0x1c6b4a, 0, 1.36, -0.075, 0.87, 0.56, 0.02], ['glow', 0xffd166, 0, 1.51, -0.06, 0.6, 0.07, 0.01], ...[0, 1, 2].map(i => ['glow', [0x8ef0a6, 0xffb347, 0xc77dff][i], -0.26 + i * 0.26, 1.29, -0.06, 0.17, 0.17, 0.01]), [-1, 0x3c4148, 0, 0.92, 0.2, 0.55, 0.03, 0.18], [29, 0x9a683c, 0.95, 0.2, 0.05, 0.4, 0.4, 0.4], [-1, GOLD, 0.95, 0.41, 0.05, 0.09, 0.02, 0.41]];
+  const healParts = [[-1, 0xe9edf0, 0, 0.08, 0, 1.2, 0.16, 1.1], ['glow', 0x7bff9a, 0, 0.17, 0.1, 0.85, 0.02, 0.7], [-1, 0xe9edf0, 0, 1.05, -0.42, 1.1, 1.9, 0.16], [-1, 0xb9c2c9, 0, 2.02, -0.1, 1.1, 0.1, 0.8], ['glow', 0x7bff9a, 0, 1.96, -0.1, 0.8, 0.02, 0.5], ['glow', 0xff4d4d, 0, 1.35, -0.33, 0.46, 0.15, 0.02], ['glow', 0xff4d4d, 0, 1.35, -0.33, 0.15, 0.46, 0.021]];
+  const benchParts = [[29, 0x9a683c, 0, 0.88, 0, 1.4, 0.1, 0.72], ...[[-0.6, -0.26], [0.6, -0.26], [-0.6, 0.26], [0.6, 0.26]].map(q => [29, 0x6e4a30, q[0], 0.42, q[1], 0.1, 0.84, 0.1]), [29, 0x6e4a30, 0, 0.25, 0, 1.2, 0.05, 0.5], [29, 0x7a5a38, 0, 1.45, -0.34, 1.4, 0.8, 0.05], [-1, STEEL, -0.4, 1.5, -0.3, 0.06, 0.45, 0.04], [-1, IRON, -0.4, 1.7, -0.29, 0.26, 0.11, 0.07], [-1, 0xc4362e, 0.05, 1.5, -0.3, 0.07, 0.4, 0.05], [-1, STEEL, 0.35, 1.48, -0.3, 0.3, 0.3, 0.03], [-1, 0x2f5f9a, 0.42, 1.02, 0.05, 0.3, 0.2, 0.26], [-1, STEEL, -0.25, 0.96, 0.08, 0.45, 0.06, 0.1], ['glow', 0xffd166, 0.42, 1.13, 0.05, 0.12, 0.02, 0.12], [-1, 0xd98a1f, -0.3, 0.38, 0, 0.5, 0.22, 0.34]];
+  const safeParts = [[-1, 0x2f343b, 0, 0, 0, 0.8, 0.7, 0.4], [-1, 0x59616a, 0, 0, 0.21, 0.68, 0.58, 0.04], [-1, GOLD, 0.05, 0, 0.25, 0.22, 0.04, 0.04], [-1, GOLD, 0.05, 0, 0.25, 0.04, 0.22, 0.04], ['glow', 0x6bff8a, -0.22, 0.17, 0.235, 0.12, 0.06, 0.01]];
+  const robotParts = [[-1, 0x23262b, 0, 0.3, 0, 0.1, 0.5, 0.1], [-1, 0xe0a12a, 0, 0, 0, 0.5, 0.34, 0.42], [-1, 0x23262b, 0, 0, 0.22, 0.38, 0.16, 0.02], ['glow', 0x52d6ff, -0.09, 0, 0.235, 0.08, 0.08, 0.01], ['glow', 0x52d6ff, 0.09, 0, 0.235, 0.08, 0.08, 0.01], ...[-1, 1].map(q => [-1, STEEL, q * 0.32, -0.14, 0.12, 0.07, 0.4, 0.07]), ...[-1, 1].map(q => [-1, IRON, q * 0.32, -0.34, 0.17, 0.14, 0.07, 0.18])];
+  const alarmParts = [[-1, 0x23262b, 0, -0.1, 0, 0.34, 0.1, 0.3], ['glow', 0xff3b30, 0, 0.03, 0, 0.22, 0.18, 0.2], [-1, STEEL, 0, 0.14, 0, 0.26, 0.04, 0.24]];
   const gunParts = [[-1, IRON, 0, 0.1, -0.25, 0.2, 0.2, 0.5], [-1, 0x2a2d33, 0, 0, 0.1, 0.42, 0.34, 0.55], [-1, STEEL, 0.1, 0, 0.6, 0.07, 0.07, 0.6], [-1, STEEL, -0.1, 0, 0.6, 0.07, 0.07, 0.6], ['glow', 0xff3030, 0, 0.19, 0.2, 0.1, 0.05, 0.2]];
   const DOORS = [null,
     [...[0, 1, 2, 3, 4].map(i => [[0x8a5a34, 0x7a4e2c, 0x94633a][i % 3], -0.96 + i * 0.48, 1.45, 0, 0.465, 2.86, 0.09]), [0x5c3a20, 0, 0.5, 0, 2.36, 0.2, 0.15], [0x5c3a20, 0, 2.35, 0, 2.36, 0.2, 0.15], [0x5c3a20, 0, 1.42, 0, 2.45, 0.18, 0.13, 0, 0, 0.62], [GOLD, 0.98, 1.3, 0, 0.1, 0.1, 0.3]],
     [[0x7d858e, 0, 1.45, 0, 2.38, 2.86, 0.12], [0x59616a, 0, 0.75, 0, 1.9, 1.05, 0.17], [0x59616a, 0, 2.1, 0, 1.9, 1.15, 0.17], [0xd9a832, 0, 1.42, 0, 2.38, 0.14, 0.15], [0x23262b, 0.95, 1.3, 0, 0.12, 0.4, 0.28]],
     [[0x4a5058, 0, 1.45, 0, 2.4, 2.88, 0.2], [0x6b737c, 0, 1.45, 0, 2.05, 2.5, 0.26], [0x2a2d33, 0, 1.45, 0, 1.0, 1.0, 0.32], [0x2a2d33, 0, 1.45, 0, 1.0, 1.0, 0.31, 0, 0, 0.785], [GOLD, 0, 1.45, 0, 0.9, 0.1, 0.42], [GOLD, 0, 1.45, 0, 0.1, 0.9, 0.42], [0x35e0ff, 0, 2.62, 0, 1.6, 0.05, 0.28], [0x35e0ff, 0, 0.28, 0, 1.6, 0.05, 0.28]]];
-  const sigOf = h => { const b = W.buildings[h.b]; return [h.up.w, h.up.d, h.up.c, h.up.g, h.up.b, h.up.t, h.dh > 0 ? 1 : 0, b.alive && !b.fall ? 1 : 0, b.panels.reduce((n, q) => n + (q.off ? 1 : 0), 0), h.n].join(); };
-  const spots = h => { const s = slots(W.buildings[h.b]), bed = h.up.b ? 1 : 0; return { c: s.slice(0, h.up.c), g: s.slice(4, 4 + h.up.g), b: bed ? s[3] : null }; };
+  const sigOf = h => { const b = W.buildings[h.b]; return [...Object.values(h.up), h.dh > 0 ? 1 : 0, b.alive && !b.fall ? 1 : 0, b.panels.reduce((n, q) => n + (q.off ? 1 : 0), 0), h.n].join(); };
+  const spots = h => { const s = slots(W.buildings[h.b]), bed = h.up.b ? 1 : 0; return { c: s.slice(0, h.up.c), g: s.slice(4, 4 + h.up.g), b: bed ? s[3] : null, s: h.up.s ? s[9] : null, m: h.up.m ? s[10] : null, k: h.up.k ? s[11] : null, v: h.up.v ? s[3] : null }; }; // the smallest houses have room for twelve
   function undress(h) { wipe(h.parts); for (const c of h.cols) c.dead = true; h.cols.length = 0; drop3d(h.door); drop3d(h.plate); h.door = h.plate = null; }
   function dress(h) {
     undress(h); const b = W.buildings[h.b], up = h.up, L = h.parts, [hu, hv] = half(b), sp = spots(h); h.sig = sigOf(h);
@@ -88,8 +103,12 @@
     // the furniture stays even when the house falls down
     for (const s of sp.c) { thing(L, s.p, s.yaw, chestParts(h.c)); solid(s.p, ...turned(s.yaw, 0.6, 0.36), 0.75); }
     for (const s of sp.g) { thing(L, s.p, s.yaw, genParts); solid(s.p, ...turned(s.yaw, 0.65, 0.43), 0.95); }
+    for (const [s, parts, x, z, y] of [[sp.s, shopParts, 0.7, 0.36, 1], [sp.k, benchParts, 0.7, 0.38, 1], [sp.m, healParts, 0.6, 0.5, 0.15]]) if (s) { thing(L, s.p, s.yaw, parts); solid(s.p, ...turned(s.yaw, x, z), y); }
     if (!b.alive || b.fall) { flush(); return; }
     if (sp.b) thing(L, sp.b.p, sp.b.yaw, bedParts(h.c));
+    if (sp.v) thing(L, _o.set(sp.v.p.x - Math.sin(sp.v.yaw) * 0.45, 1.75, sp.v.p.z - Math.cos(sp.v.yaw) * 0.45), sp.v.yaw, safeParts);
+    if (up.r) thing(L, at(b, 1.5, hv - 2.2, 3.55), yawOut(b) + Math.PI, robotParts);
+    if (up.a) thing(L, at(b, -1.55, hv + 0.3, 3.15), yawOut(b), alarmParts);
     if (up.t > 0) thing(L, at(b, 0, hv + 0.55, 5.6), yawOut(b), gunParts); if (up.t > 1) thing(L, at(b, 0, -hv + 1.4, 3.7), yawOut(b), gunParts);
     if (up.w) { // plates along the outside, with gaps where the wall is gone
       const runs = []; for (const ax of [1, 3]) for (const s of [-1, 1]) {
@@ -115,7 +134,7 @@
   const pack = h => ({ b: h.b, o: h.o, n: h.n, c: h.c, up: h.up, dh: Math.round(h.dh), box: h.box });
   function clean(m) { // anything that arrives from somebody else
     const b = m && W.buildings[m.b]; if (!b || b.shop || typeof m.o !== 'string' || !m.up) return null; const up = {}; for (const k in UP) up[k] = int(m.up[k], 0, UP[k].cost.length);
-    return { b: b.id, o: m.o, n: String(m.n || 'Player').slice(0, 16), c: m.c & 0xffffff, up, dh: G.clamp(+m.dh || 0, 0, DOORHP[up.d]), box: [0, 1, 2].map(i => (Array.isArray(m.box) && Array.isArray(m.box[i]) ? m.box[i] : []).slice(0, CHEST).map(slotOk).filter(Boolean)) };
+    return { b: b.id, o: m.o, n: String(m.n || 'Player').slice(0, 16), c: m.c & 0xffffff, up, dh: G.clamp(+m.dh || 0, 0, DOORHP[up.d]), box: [0, 1, 2].map(i => (Array.isArray(m.box) && Array.isArray(m.box[i]) ? m.box[i] : []).slice(0, cap(up)).map(slotOk).filter(Boolean)) };
   }
   // the newest state of one house, or null when nobody owns it any more
   function setHome(id, m, fx) {
@@ -140,13 +159,13 @@
       case 'claim': case 'bring': {
         const bring = q.op === 'bring' && clean(q.h); if (!b.alive || b.shop) return; if (h) return own ? 0 : no('This house belongs to ' + h.n); if (E.of(id)) return no('You already have a house');
         if ((!bring || q.here) && C.list.some(c => c.team === 'player' && c.id !== id && c !== (id === me().id ? me() : null) && !c.dead && inside(b, c.pos))) return no('Someone is inside. Only an empty house can be claimed.');
-        share(Object.assign(bring || { up: { w: 0, d: 0, c: 0, g: 0, b: 0, t: 0 }, dh: 0, box: [[], [], []] }, { b: b.id, o: id, n: who.name, c: who.col }), 'claim'); break;
+        share(Object.assign(bring || { up: Object.fromEntries(Object.keys(UP).map(k => [k, 0])), dh: 0, box: [[], [], []] }, { b: b.id, o: id, n: who.name, c: who.col }), 'claim'); break;
       }
       case 'leave': if (own) release(h, !q.w); break;
       case 'up': { const U = UP[q.k], n = own && U ? h.up[q.k] : 0; if (!own || !U || !b.alive || n >= U.cost.length) return no('That did not work'); h.up = Object.assign({}, h.up, { [q.k]: n + 1 }); if (q.k === 'd') h.dh = DOORHP[n + 1]; share(h, 'up'); break; }
       case 'fix': if (!own) return no('That did not work'); h.dh = DOORHP[h.up.d]; share(h, 'fix'); break;
       case 'hit': if (h && h.up.d && h.dh > 0) { h.dh = Math.max(0, h.dh - G.clamp(+q.d || 0, 0, 2000)); share(h, 'hit'); } break;
-      case 'put': { const s = slotOk(q.it), x = h && q.c < h.up.c && h.box[q.c | 0]; if (!s) return; if (!own || !x || x.length >= CHEST) return no('The chest is full'); x.push(s); share(h); break; }
+      case 'put': { const s = slotOk(q.it), x = h && q.c < h.up.c && h.box[q.c | 0]; if (!s) return; if (!own || !x || x.length >= cap(h.up)) return no('The chest is full'); x.push(s); share(h); break; }
       case 'take': { const x = h && h.box[q.c | 0], i = x ? x[q.i] && x[q.i][0] === q.id ? q.i : x.findIndex(s => s[0] === q.id) : -1; if (i < 0) return no('That is gone'); const s = x.splice(i, 1)[0]; share(h); tell(id, { it: s, m: 'Took ' + It.ITEMS[s[0]].name }); if (!own) tell(h.o, { m: who.name + ' stole your ' + It.ITEMS[s[0]].name + '!', a: 1 }); break; }
       case 'pick': if (h && !own) tell(h.o, { m: who.name + ' is picking the lock of your chest!', a: 1 }); break;
     }
@@ -194,7 +213,7 @@
   E.took = pk => { if (pk.nid) { N().send({ t: 'dt', n: pk.nid }); pk.nid = null; } };
   // put one item on the ground for everybody
   E.toss = function (c, s, sp) { const p = c.pts[6]; E.spill(new V(p.x + Math.sin(c.yaw) * sp * 0.35, p.y, p.z + Math.cos(c.yaw) * sp * 0.35), [[s.id, s.ammo]], 0, c.bot ? c.id : undefined); };
-  E.die = function (p) { const L = p.inv.concat(G.gear.list(p)), n = L.length, c = E.cash; p.worn = {}; E.spill(p.pts[1], L.map(s => [s.id, Math.max(0, s.ammo | 0)]), c); p.inv.length = 0; p.sel = 0; E.cash = 0; E.close(); return n || c ? ' You dropped ' + [n ? n + (n === 1 ? ' item' : ' items') : '', c >= 1 ? money(c) : ''].filter(Boolean).join(' and ') + '.' : ''; };
+  E.die = function (p) { const L = p.inv.concat(G.gear.list(p)), n = L.length, h = mine(), kept = h && W.buildings[h.b].alive ? Math.floor(E.cash * SAFE[h.up.v]) : 0, c = E.cash - kept; p.worn = {}; E.spill(p.pts[1], L.map(s => [s.id, Math.max(0, s.ammo | 0)]), c); p.inv.length = 0; p.sel = 0; E.cash = kept; E.close(); return (n || c >= 1 ? ' You dropped ' + [n ? n + (n === 1 ? ' item' : ' items') : '', c >= 1 ? money(c) : ''].filter(Boolean).join(' and ') + '.' : '') + (kept ? ' Your safe kept ' + money(kept) + '.' : ''); };
   E.botDied = function (c) { const L = c.inv.slice().sort((a, b) => It.ITEMS[b.id].rar - It.ITEMS[a.id].rar).slice(0, 2).map(s => [s.id, s.ammo]); E.spill(c.pts[1], L, 30 + Math.floor(Math.random() * 90), c.id); c.inv.length = 0; c.worn = {}; };
   function drops(dt) {
     for (let i = E.drops.length - 1; i >= 0; i--) { const d = E.drops[i]; d.t -= dt; if (d.pk.nid !== d.n || !d.pk.act) E.drops.splice(i, 1); else if (d.t <= 0) { d.pk.act = false; E.drops.splice(i, 1); } }
@@ -217,7 +236,7 @@
     for (const r of [6, 6, 6, 5, 5, 4, 4, 3, 3]) { let i = pick(r), n = 0; while (L.has(i) && n++ < 9) i = pick(r); L.add(i); } L.add(It.byName('Medkit')); L.add(It.byName('Rocket Launcher')); stock.L = [...L]; stock.say = SAY[Math.floor(R() * SAY.length)];
     for (const pk of stock.show) if (pk.shop) pk.act = false; stock.show = []; const b = E.shop, v = -half(b)[1] + 2.9;
     for (let i = 0; i < 3; i++) { const pk = W.spawnPickup(stock.L[i], at(b, (i - 1) * 0.95, v, 1.42)); if (pk) { pk.shop = true; stock.show.push(pk); } }
-    if (E.view && E.view.k === 'shop') feed('The shop has new stock');
+    if (E.view && (E.view.k === 'shop' || E.view.a)) feed('The shop has new stock');
   }
   function openShop(b) {
     b.shop = true; b.hp = b.maxHp * 0.42; E.shop = b; const L = E.shopParts = [], [hu, hv] = half(b), R = G.mulberry(W.seed + 99), y0 = yawOut(b), rr = (a, z) => a + (z - a) * R();
@@ -267,25 +286,28 @@
   // ---------- what I am standing at ----------
   let spot = null, spotT = 0, pickT = null; const opened = new Map();
   const canOpen = (h, i) => h.o === me().id || !W.buildings[h.b].alive || opened.get(h.b + ':' + i) > G.time;
-  const lockTime = h => 4 + h.up.d * 2;
+  const lockTime = h => (4 + h.up.d * 2) * (h.up.a > 1 ? 3 : 1);
+  // the connection with the shop works anywhere inside your own house, as long as it stands
+  const linked = h => !!h && h.up.s > 0 && W.buildings[h.b].alive && !W.buildings[h.b].fall && inside(W.buildings[h.b], me().pos);
   function look() {
     const p = me(); spot = null; if (!p || p.dead || p.car || p.rag || p.climb || p.pos.y > 3) return;
     const s = E.shop; if (s && inside(s, p.pos) && p.pos.distanceTo(at(s, 0, -half(s)[1] + 4.1)) < 2.6) { spot = { k: 'shop' }; return; }
-    for (const h of E.homes.values()) { const b = W.buildings[h.b]; if (!inside(b, p.pos, 1)) continue; const L = spots(h).c; for (let i = 0; i < L.length; i++) if (Math.hypot(L[i].p.x - p.pos.x, L[i].p.z - p.pos.z) < 1.75) { spot = { k: 'chest', h, i }; return; } }
+    for (const h of E.homes.values()) { const b = W.buildings[h.b]; if (!inside(b, p.pos, 1)) continue; const L = spots(h).c; for (let i = 0; i < L.length; i++) if (Math.hypot(L[i].p.x - p.pos.x, L[i].p.z - p.pos.z) < 1.75) { spot = { k: 'chest', h, i }; return; } const t = h.o === p.id && linked(h) && spots(h).s; if (t && Math.hypot(t.p.x - p.pos.x, t.p.z - p.pos.z) < 1.75) { spot = { k: 'link', h }; return; } }
     const b = W.buildingAt(p.pos); if (!b || b.shop) return; spot = b.home ? { k: b.home.o === p.id ? 'home' : 'other', h: b.home } : { k: 'empty', b };
   }
   // text for the middle of the screen; strong ones come before items on the ground
   E.prompt = function () {
     if (!spot) return null; const key = (k, t) => G.isMobile ? 'Tap ' + t : 'Press ' + k;
     if (spot.k === 'shop') return { strong: 1, t: key('E', 'USE') + ' to trade', s: stock.say };
-    if (spot.k === 'chest') { const h = spot.h, n = h.box[spot.i].length; if (pickT) return { strong: 1, t: 'Picking the lock… ' + Math.round(pickT.t / pickT.T * 100) + '%', s: 'Stay close. ' + h.n + ' has been warned.' }; return canOpen(h, spot.i) ? { strong: 1, t: key('E', 'USE') + ' to open the chest', s: n + ' of ' + CHEST + ' items' } : { strong: 1, t: key('E', 'USE') + ' to break into this chest', s: 'It belongs to ' + h.n + '. Takes ' + lockTime(h) + ' seconds.' }; }
+    if (spot.k === 'link') return { strong: 1, t: key('E', 'USE') + ' to buy and sell', s: 'Connected with the old shop.' };
+    if (spot.k === 'chest') { const h = spot.h, n = h.box[spot.i].length; if (pickT) return { strong: 1, t: 'Picking the lock… ' + Math.round(pickT.t / pickT.T * 100) + '%', s: 'Stay close. ' + h.n + ' has been warned.' }; return canOpen(h, spot.i) ? { strong: 1, t: key('E', 'USE') + ' to open the chest', s: n + ' of ' + cap(h.up) + ' items' } : { strong: 1, t: key('E', 'USE') + ' to break into this chest', s: 'It belongs to ' + h.n + '. Takes ' + lockTime(h) + ' seconds.' }; }
     if (spot.k === 'empty') return mine() ? null : E.saved ? { t: key('M', 'HOUSE') + ' to put your house here', s: 'All your upgrades and chests come along.' } : { t: key('M', 'HOUSE') + ' to claim this house', s: 'Nobody owns it. Repair it, add a door, chests and generators.' };
     if (spot.k === 'home') return { t: key('M', 'HOUSE') + ' to upgrade or repair your house' };
     return { t: 'This house belongs to ' + spot.h.n };
   };
   // E was pressed; true when it was meant for me
   E.use = function () {
-    if (!spot) return false; if (spot.k === 'shop') { open('shop', 'buy'); return true; } if (spot.k !== 'chest') return false; const { h, i } = spot;
+    if (!spot) return false; if (spot.k === 'shop') { open('shop', 'buy'); return true; } if (spot.k === 'link') { E.view = null; open('house', 'buy'); return true; } if (spot.k !== 'chest') return false; const { h, i } = spot;
     if (canOpen(h, i)) { E.view = null; open('chest', i, h.b); } else if (!pickT) { pickT = { b: h.b, i, t: 0, T: lockTime(h) }; h.wantedT = G.time + 15; ask({ op: 'pick', b: h.b }); } return true;
   };
   // M, or the HOUSE button
@@ -300,22 +322,26 @@
   const row = (id, am, act, label, dis, extra) => { const ds = It.describe(id); return `<div class="er"><p>${name(id)}<small>${It.RAR[It.ITEMS[id].rar].n}${uses(It.ITEMS[id]) && am < It.ITEMS[id].ammo ? ', ' + am + ' left' : ''} · ${esc(ds.s)}${extra ? '<br>' + esc(ds.d) : ''}</small></p><button data-a="${act}" ${dis ? 'disabled' : ''}>${label}</button></div>`; };
   const fixCost = (b, h) => b.alive ? Math.ceil(((1 - Math.max(0, b.hp) / b.maxHp) * 350 + b.panels.filter(q => q.off).length * 20 + b.lost * 30 + (h.up.d ? (1 - h.dh / DOORHP[h.up.d]) * UP.d.cost[h.up.d - 1] * 0.4 : 0)) / 5) * 5 : 450;
   const dist = b => Math.round(Math.hypot(b.x - me().pos.x, b.z - me().pos.z));
+  const tabsOf = (L, on) => L.map(([k, n]) => `<button data-a="tab:${k}" class="${on === k ? 'on' : ''}">${n}</button>`).join(''), TRADE = [['buy', 'Buy'], ['sell', 'Sell your items']];
+  function trade(a) { // what the shop has, or what it would pay for my things
+    const p = me(); if (a === 'buy') return `<p class="en">${esc(stock.say)} New stock every three minutes. Ultra items are sold nowhere else.</p>` + stock.L.map((id, i) => { const c = price(id); return stock.sold.has(i) ? '' : row(id, 1e9, 'buy:' + i, money(c), E.cash < c, It.ITEMS[id].rar > 5); }).join('');
+    const junk = p.inv.filter(s => It.ITEMS[s.id].rar < 3), sum = junk.reduce((a, s) => a + worth(s.id, s.ammo), 0); return (junk.length > 1 ? `<button data-a="junk" class="pri">Sell everything below Epic for ${money(sum)}</button>` : '') + (p.inv.length ? p.inv.map((s, i) => row(s.id, s.ammo, 'sell:' + i + ':' + s.id, 'Sell ' + money(worth(s.id, s.ammo)))).join('') : '<p class="en">Your bag is empty. Loot houses and the streets, then come back.</p>');
+  }
   function paint() {
     const v = E.view; if (!v) return; const p = me(); let t = '', tabs = '', o = '';
     if (v.k === 'shop') {
-      t = 'The old shop'; tabs = ['buy', 'sell'].map(k => `<button data-a="tab:${k}" class="${v.a === k ? 'on' : ''}">${k === 'buy' ? 'Buy' : 'Sell your items'}</button>`).join('');
-      if (v.a === 'buy') o = `<p class="en">${esc(stock.say)} New stock every three minutes. Ultra items are sold nowhere else.</p>` + stock.L.map((id, i) => { const c = price(id); return stock.sold.has(i) ? '' : row(id, 1e9, 'buy:' + i, money(c), E.cash < c, It.ITEMS[id].rar > 5); }).join('');
-      else { const junk = p.inv.filter(s => It.ITEMS[s.id].rar < 3), sum = junk.reduce((a, s) => a + worth(s.id, s.ammo), 0); o = (junk.length > 1 ? `<button data-a="junk" class="pri">Sell everything below Epic for ${money(sum)}</button>` : '') + (p.inv.length ? p.inv.map((s, i) => row(s.id, s.ammo, 'sell:' + i + ':' + s.id, 'Sell ' + money(worth(s.id, s.ammo)))).join('') : '<p class="en">Your bag is empty. Loot houses and the streets, then come back.</p>'); }
+      t = 'The old shop'; tabs = tabsOf(TRADE, v.a); o = trade(v.a);
     } else if (v.k === 'chest') {
       const h = E.homes.get(v.b); if (!h || !h.box[v.a] || h.up.c <= v.a) return E.close(); const own = h.o === p.id, x = h.box[v.a]; t = own ? 'Your chest' : 'Chest of ' + h.n;
-      o = `<div class="e2"><div><h4>In the chest, ${x.length} of ${CHEST}</h4>${x.map((s, i) => row(s[0], s[1], 'take:' + i + ':' + s[0], own ? 'Take' : 'Steal', p.inv.length >= It.SLOTS)).join('') || '<p class="en">Empty</p>'}</div><div><h4>Your bag, ${p.inv.length} of ${It.SLOTS}</h4>${p.inv.map((s, i) => row(s.id, s.ammo, 'put:' + i + ':' + s.id, 'Store', !own || x.length >= CHEST)).join('') || '<p class="en">Empty</p>'}</div></div>`;
+      o = `<div class="e2"><div><h4>In the chest, ${x.length} of ${cap(h.up)}</h4>${x.map((s, i) => row(s[0], s[1], 'take:' + i + ':' + s[0], own ? 'Take' : 'Steal', p.inv.length >= It.SLOTS)).join('') || '<p class="en">Empty</p>'}</div><div><h4>Your bag, ${p.inv.length} of ${It.SLOTS}</h4>${p.inv.map((s, i) => row(s.id, s.ammo, 'put:' + i + ':' + s.id, 'Store', !own || x.length >= cap(h.up))).join('') || '<p class="en">Empty</p>'}</div></div>`;
     } else {
-      const h = mine(); t = 'Your house'; if (!h) o = `<p class="en">${E.saved ? 'Your house is saved with all its upgrades. To put it somewhere, walk' : 'You have no house yet. Walk'} into any building that nobody owns and ${G.isMobile ? 'tap HOUSE' : 'press M'} to claim it. It is free.</p><p class="en">Money comes from wrecking players and monsters, from selling items in the old shop (the $ on the map${E.shop ? ', ' + dist(E.shop) + ' m away' : ''}) and from generators in your house.</p>`;
+      const h = mine(), link = linked(h); t = 'Your house'; if (!link) v.a = null; if (link) tabs = tabsOf([['house', 'House'], ...TRADE], v.a || 'house');
+      if (v.a) { t = 'The old shop, from home'; o = trade(v.a); } else if (!h) o = `<p class="en">${E.saved ? 'Your house is saved with all its upgrades. To put it somewhere, walk' : 'You have no house yet. Walk'} into any building that nobody owns and ${G.isMobile ? 'tap HOUSE' : 'press M'} to claim it. It is free.</p><p class="en">Money comes from wrecking players and monsters, from selling items in the old shop (the $ on the map${E.shop ? ', ' + dist(E.shop) + ' m away' : ''}) and from generators in your house.</p>`;
       else {
         const b = W.buildings[h.b], near = inside(b, p.pos, 10), fc = fixCost(b, h), hp = b.alive ? Math.round(Math.max(0, b.hp) / b.maxHp * 100) : 0, off = b.panels.filter(q => q.off).length;
         o = `<p class="en">${b.alive ? 'Condition ' + hp + '%' + (off ? ', ' + off + (off === 1 ? ' wall panel' : ' wall panels') + ' missing' : '') + (h.up.d ? ', door ' + Math.round(h.dh / DOORHP[h.up.d] * 100) + '%' : ', no door') : 'Your house was destroyed. Chests lie open in the rubble until you rebuild'}${h.up.g ? '. Generators ' + (b.alive ? 'earn ' + money(h.up.g * 2) + ' every second' : 'are off') : ''}.${near ? '' : ' <b>Go home to build and repair (' + dist(b) + ' m away).</b>'}</p>`;
         if (fc > 0) o += `<div class="er"><p><b>${b.alive ? 'Repair' : 'Rebuild'}</b><small>${b.alive ? 'Walls, windows, storeys and the door are good as new.' : 'Everything you bought comes back with it.'}</small></p><button class="pri" data-a="fix" ${near && E.cash >= fc ? '' : 'disabled'}>${money(fc)}</button></div>`;
-        for (const k in UP) { const U = UP[k], n = h.up[k], max = n >= U.cost.length; o += `<div class="er"><p><b>${U.n}</b><i>${U.cost.map((_, i) => `<s class="${i < n ? 'on' : ''}"></s>`).join('')}</i><small>${max ? 'Fully upgraded.' : (n ? 'Next: ' : '') + U.d[n] + '.'}</small></p><button data-a="up:${k}" ${max || !near || !b.alive || E.cash < U.cost[n] ? 'disabled' : ''}>${max ? 'Max' : money(U.cost[n])}</button></div>`; }
+        for (const k in UP) { const U = UP[k], n = h.up[k], max = n >= U.cost.length; if (U.h) o += `<h4 style="margin-top:14px">${U.h}</h4>`; o += `<div class="er"><p><b>${U.n}</b><i>${U.cost.map((_, i) => `<s class="${i < n ? 'on' : ''}"></s>`).join('')}</i><small>${k === 's' && max ? (link ? 'Connected. Buy and Sell are at the top of this list.' : 'Go inside your house to buy and sell.') : max ? 'Fully upgraded. ' + (n > 1 && k === 't' ? 'Heavy barrels and long range.' : U.d[n - 1] + '.') : (n ? 'Next: ' : '') + U.d[n] + '.'}</small></p><button data-a="up:${k}" ${max || !near || !b.alive || E.cash < U.cost[n] ? 'disabled' : ''}>${max ? 'Max' : money(U.cost[n])}</button></div>`; }
         o += `<button data-a="leave" style="margin-top:10px">${sure ? 'Click again to give up this house' : 'Give up this house'}</button>`;
       }
     }
@@ -324,7 +350,7 @@
   function act(a) {
     const [k, x, id] = a.split(':'), p = me(), v = E.view; if (!v || !p || p.dead) return; const slot = p.inv[x], right = slot && slot.id === +id;
     const sell = s => { const c = worth(s.id, s.ammo); It.removeSlot(p, s); return c; }, h = mine();
-    if (k === 'tab') v.a = x;
+    if (k === 'tab') v.a = x === 'house' ? null : x;
     else if (k === 'buy') { const i = stock.L[x]; if (p.inv.length >= It.SLOTS) feed('Your bag is full'); else if (!stock.sold.has(+x) && pay(price(i))) { stock.sold.add(+x); p.sel = receive([i, 1e9]); if (stock.show[x] && +x < 3) stock.show[x].act = false; feed('Bought ' + It.ITEMS[i].name); G.fx.sparkle(p.pts[1], 1, It.ITEMS[i].col.getHex(), 30); } }
     else if (k === 'sell' && right) { E.earn(sell(slot)); G.sfx('pick', null, 0.8, 1.3); }
     else if (k === 'junk') { let c = 0; for (const s of p.inv.slice()) if (It.ITEMS[s.id].rar < 3) c += sell(s); if (c) { E.earn(c, 'for your items'); G.sfx('pick', null, 0.8, 1.3); } }
@@ -349,9 +375,23 @@
   function guards() { // turrets: every computer hurts only the characters it is in charge of
     for (const h of E.homes.values()) {
       const b = W.buildings[h.b]; if (!h.up.t || !b.alive || b.fall) continue; const v = half(b)[1], o = C.byId.get(h.o) || (me().id === h.o ? me() : null);
-      const fire = (from, ok) => { let best = null, bd = 18; for (const c of C.list) { if (c.removed || c.dead || c.T.ghost || friend(h, c) || !ok(c)) continue; const d = c.pts[1].distanceTo(from); if (d < bd) { bd = d; best = c; } } if (!best) return; _v.subVectors(best.pts[1], from); const l = _v.length(); if (W.raycast(from, _v.divideScalar(l), l - 0.4, _rc)) return; G.fx.tracer(from, best.pts[1], 0xff6040, 0.08); G.sfx('shot', from, 0.4, 1.4); if (best.kind !== 'remote') C.damage(best, 7, o); };
+      const fire = (from, ok) => { let best = null, bd = h.up.t > 3 ? 32 : 18; for (const c of C.list) { if (c.removed || c.dead || c.T.ghost || friend(h, c) || !ok(c)) continue; const d = c.pts[1].distanceTo(from); if (d < bd) { bd = d; best = c; } } if (!best) return; _v.subVectors(best.pts[1], from); const l = _v.length(); if (W.raycast(from, _v.divideScalar(l), l - 0.4, _rc)) return; G.fx.tracer(from, best.pts[1], 0xff6040, 0.08); G.sfx('shot', from, 0.4, 1.4); if (best.kind !== 'remote') C.damage(best, h.up.t > 2 ? 14 : 7, o); };
       const foe = c => c.team === 'enemy' || (c === me() && h.wantedT > G.time) || (c.bot && c.bot.foe && c.bot.foe === o);
       fire(at(b, 0, v + 1.5, 5.6), foe); if (h.up.t > 1) fire(at(b, 0, -v + 2.3, 3.6), c => inside(b, c.pos) && (c.team === 'player' || c.team === 'enemy'));
+    }
+  }
+  // once a second: healing for everybody this computer is in charge of, and in my own house the workbench and the alarm
+  let benchT = 0, robotT = 0; const seen = new Map();
+  function living() {
+    for (const h of E.homes.values()) { const b = W.buildings[h.b]; if (!h.up.m || !b.alive || b.fall) continue; for (const c of C.list) if (c.kind !== 'remote' && c.team === 'player' && !c.removed && !c.dead && c.hp < c.maxHp && G.time - (c.hurtT || 0) > 2 && friend(h, c) && inside(b, c.pos)) C.heal(c, HEAL[h.up.m]); }
+    const p = me(), h = mine(), b = h && W.buildings[h.b]; if (!h || !b.alive || b.fall) { benchT = 0; return; }
+    if (h.up.k && !p.dead && inside(b, p.pos)) {
+      const L = p.inv.filter(s => uses(It.ITEMS[s.id]) && s.ammo < It.ITEMS[s.id].ammo); if (!L.length) benchT = 0;
+      else if (++benchT >= BENCH[h.up.k]) { benchT = 0; for (const s of L) s.ammo++; G.sfx('reload', null, 0.5); G.fx.sparkle(p.pts[1], 0.6, 0xffd166, 8); feed('Your workbench refilled ' + (L.length === 1 ? It.ITEMS[L[0].id].name : L.length + ' items')); }
+    } else benchT = 0;
+    if (h.up.a) for (const c of C.list) {
+      if (c.team !== 'player' || c.removed || c.dead || friend(h, c) || !inside(b, c.pos)) continue; const q = seen.get(c.id) || -1e9; seen.set(c.id, G.time);
+      if (G.time - q > 20) { feed(c.name + ' is in your house!'); G.sfx('alarm', null, 0.7); }
     }
   }
   E.update = function (dt) {
@@ -361,10 +401,11 @@
       if (!spot || spot.k !== 'chest' || spot.h.b !== pickT.b || spot.i !== pickT.i || p.hp < pickT.hp - 25) pickT = null; else { pickT.hp = Math.max(pickT.hp || 0, p.hp); pickT.t += dt; if (Math.random() < dt * 5) G.sfx('click', p.pos, 0.6, 0.8 + Math.random()); if (pickT.t >= pickT.T) { opened.set(pickT.b + ':' + pickT.i, G.time + 60); const q = pickT; pickT = null; open('chest', q.i, q.b); } }
     }
     gun -= dt; if (gun <= 0) { gun = 0.3; guards(); }
-    sec += dt; if (sec >= 1) { sec -= 1; const h = mine(); if (h && h.up.g && W.buildings[h.b].alive) { E.cash += h.up.g * 2; for (const s of spots(h).g) if (s.p.distanceToSquared(G.camera.position) < 900) G.fx.glint(_o.copy(s.p).setY(1), _c.set(0x6bff8a)); } }
+    sec += dt; if (sec >= 1) { sec -= 1; living(); const h = mine(); if (h && h.up.g && W.buildings[h.b].alive) { E.cash += h.up.g * 2; for (const s of spots(h).g) if (s.p.distanceToSquared(G.camera.position) < 900) G.fx.glint(_o.copy(s.p).setY(1), _c.set(0x6bff8a)); } }
     slow -= dt; if (slow <= 0) {
       slow = 0.25; restock(); for (const h of E.homes.values()) if (sigOf(h) !== h.sig) dress(h);
       const h = mine(); if (h) E.saved = null; if (h && shut(h) && !h.want) { const d = doorway(W.buildings[h.b]); let n = 0; for (const c of C.list) if (c.team === 'enemy' && !c.dead && !c.removed && c.pos.distanceTo(d) < 2.4) n++; if (n) bash(h, n * 4); } // monsters hammer on it
+      if (h && h.up.r && W.buildings[h.b].alive && !W.buildings[h.b].fall && fixCost(W.buildings[h.b], h) > 0) { robotT += 0.25; if (robotT >= ROBOT[h.up.r]) { robotT = 0; ask({ op: 'fix', b: h.b }); feed('Your repair robot fixed the house'); } } else robotT = 0;
       for (const [b, d] of hits) ask({ op: 'hit', b, d: Math.round(d * 10) / 10 }); hits.clear();
       if (runs()) for (const h of E.homes.values()) { if (h.o === p.id || N().info.has(h.o)) h.gone = 0; else if ((h.gone += 0.25) > 40) release(h); } // the owner left
       if (E.view && ((E.view.k === 'shop' && !(spot && spot.k === 'shop')) || (E.view.k === 'chest' && !(spot && spot.k === 'chest')) || p.dead)) E.close();

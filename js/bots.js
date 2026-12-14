@@ -21,7 +21,7 @@
   // ---------- coming and going ----------
   function create(id, name, col, pos) {
     const p = CAST.find(x => x.n === name) || CAST[0];
-    const c = C.create({ id, kind: 'bot', team: 'player', name, pos, hp: 100, speed: 11, colors: { skin: col, shirt: col, pants: col, hair: col, eye: 0x101010 } });
+    const c = C.create({ id, kind: 'bot', team: 'player', name, pos, hp: C.HP, speed: 11, colors: { skin: col, shirt: col, pants: col, hair: col, eye: 0x101010 } });
     c.bot = { p, rel: new Map(), truce: new Map(), talk: new Map(), leader: null, foe: null, foeT: 0, t: R(), plan: null, calm: rnd(12, 30), order: null, wpT: 0, wp: new V(), err: new V(), burst: 0, aimT: 0, stuck: 0, stuckAll: 0, last: pos.clone(), side: 1, sideT: 0, strafe: 1, ask: null, oops: 0, quiet: 0 };
     c.yaw = R() * 6.28; arm(c); c.spawnProt = 2; B.list.push(c); return c;
   }
@@ -44,7 +44,7 @@
   B.adopt = function (id, inf) {
     const old = C.byId.get(id), pos = old ? old.pos.clone() : G.world.randomStreet(), s = old && old.net; if (old) C.remove(old);
     const c = create(id, inf.name, inf.col[1], pos); if (!s) return;
-    c.yaw = s.y; c.hp = G.clamp(s.hp, 1, 100); c.bot.leader = s.tm || null; if (s.d) C.kill(c, null);
+    c.yaw = s.y; c.hp = G.clamp(s.hp, 1, C.HP); c.bot.leader = s.tm || null; if (s.d) C.kill(c, null);
   };
   B.reset = () => { B.list.length = 0; B.hush(); };
   B.clear = function () { for (const c of B.list) if (!c.removed) { if (c.car) G.phys.exitCar(c); C.remove(c); } B.reset(); };
@@ -168,8 +168,8 @@
   }
   function fight(c, t, dt) {
     const b = c.bot, dist = c.pos.distanceTo(t.pos); b.foeT -= dt; b.wepT = (b.wepT || 0) - dt;
-    if (c.hp < 35 && useGadget(c, 'medkit')) return;
-    if (c.hp < 28 && b.p.ag < 0.6 && dist < 25) { // run away
+    if (c.hp < c.maxHp * 0.35 && useGadget(c, 'medkit')) return;
+    if (c.hp < c.maxHp * 0.28 && b.p.ag < 0.6 && dist < 25) { // run away
       const p = new V().subVectors(c.pos, t.pos).setY(0).normalize().multiplyScalar(30).add(c.pos).setY(0); go(c, p, 1, dt); turn(c, Math.atan2(c.wish.x, c.wish.z), dt); if (R() < dt * 0.5) c.wantJump = true; return;
     }
     if (c.hold) { // swing them round, then let fly
@@ -208,7 +208,7 @@
       const z = C.nearest(c.pos, 17, o => o.team === 'enemy' && !o.dead); if (z) { setFoe(c, z, 8); return; }
       if (b.order === 'fight') { const o = C.nearest(c.pos, 80, o => person(o) && !o.dead && o !== c && !mates(c, o)); if (o) setFoe(c, o, 25); return; }
     }
-    if (!b.foe && c.hp < 60 && useGadget(c, 'medkit')) return;
+    if (!b.foe && c.hp < c.maxHp * 0.6 && useGadget(c, 'medkit')) return;
     if (b.foe || b.order) return;
     b.calm -= 0.45;
     if (b.calm <= 0) { // pick a fight, or make a friend

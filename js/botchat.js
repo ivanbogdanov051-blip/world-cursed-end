@@ -154,7 +154,7 @@
       case 'name': return A('I am ' + c.name + ', one of the bots here.');
       case 'help': { const x = pick(B.list.filter(x => x !== c)); return A('Try: team up, follow me, stay, attack ' + (x ? x.name : 'the zombies') + ', give me a gun, dance, hug, drive, or smash a building.'); }
       case 'doing': { const f = b.foe, L = byId(b.leader); return A(f ? 'Fighting ' + (person(f) ? nameOf(f) : 'a ' + (f.type || 'monster')) + ', kind of busy!' : c.car ? 'Driving around.' : b.order === 'stay' ? 'Standing here, like you said.' : L ? 'Sticking with ' + nameOf(L) + '.' : b.plan && b.plan.k === 'loot' ? 'Looking for loot.' : 'Just walking around. You?'); }
-      case 'how': return A((c.hp > 70 ? 'Feeling great, ' : c.hp > 30 ? 'A bit beaten up, ' : 'Barely alive, ') + Math.round(c.hp) + ' health.');
+      case 'how': return A((c.hp > c.maxHp * 0.7 ? 'Feeling great, ' : c.hp > c.maxHp * 0.3 ? 'A bit beaten up, ' : 'Barely alive, ') + Math.round(c.hp) + ' health.');
       case 'bag': return A('I have got ' + c.inv.map(s => ITEM(s).name).slice(0, 3).join(', ') + '.');
       case 'chaos': { const a = G.chaos.active.map(e => e.ev.n); return A((a.length ? 'Right now: ' + a.slice(-3).join(', ') + '. ' : 'Nothing yet. ') + 'Next one in ' + Math.max(1, Math.ceil(G.chaos.timer)) + ' seconds.'); }
       case 'joke': return A('Why did the zombie cross the road? Gravity. It was falling.', 'I told a building a joke. It brought the house down.', 'My aim is the joke.');

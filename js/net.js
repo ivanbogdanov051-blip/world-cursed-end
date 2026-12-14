@@ -154,7 +154,7 @@
     N.info.set(id, { name: inf.name, col: inf.col, bot: bot ? 1 : 0 });
     let c = G.chars.byId.get(id);
     if (!c) {
-      c = G.chars.create({ id, kind: 'remote', team: 'player', name: inf.name, pos: G.world.randomStreet(), colors: { skin: inf.col[0], shirt: inf.col[1], pants: inf.col[2], hair: inf.col[3], eye: 0x101010 } });
+      c = G.chars.create({ id, kind: 'remote', team: 'player', hp: G.chars.HP, name: inf.name, pos: G.world.randomStreet(), colors: { skin: inf.col[0], shirt: inf.col[1], pants: inf.col[2], hair: inf.col[3], eye: 0x101010 } });
       c.held = null;
     }
     c.name = inf.name; c.bot = !!bot;

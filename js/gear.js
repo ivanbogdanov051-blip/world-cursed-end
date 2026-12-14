@@ -69,7 +69,7 @@
     if (!c.worn) return dmg; let a = 0; for (const q of E.list(c)) { const g = It.ITEMS[q.id].gear; if (g) a += g.arm; } dmg *= 1 - Math.min(0.6, a);
     const w = c.worn.wrist, g = w && It.ITEMS[w.id].b.g;
     if (g === 'freeze' && src && src !== c && dmg > 2 && !(c.iceT > G.time) && src.pos && src.pos.distanceTo(c.pos) < 9) { c.iceT = G.time + 15; for (const q of C.list) if (q !== c && !q.dead && !q.removed && q.kind !== 'remote' && C.hostile(c, q) && q.pos.distanceTo(c.pos) < 8) { q.st.frozen = 2.5; G.fx.puff(q.pts[1], 0xdff6ff, 6); } G.fx.ring(c.pts[1], 8, 0xbfefff, 0.5); G.sfx('zap', c.pos, 0.7, 2); }
-    if (g === 'rewind' && dmg >= c.hp && !(c.backT > G.time)) { c.backT = G.time + 90; c.hp = Math.max(c.hp, 50); c.spawnProt = Math.max(c.spawnProt || 0, 2); c.st.burn = c.st.poison = 0; G.fx.sparkle(c.pts[1], 1.2, 0x8ff0ff, 40); G.fx.ring(c.pts[1], 4, 0x8ff0ff, 0.5); G.sfx('weird', c.pos, 0.9); if (c === G.player) feed('Your watch turned back time. It needs 90 seconds now.'); return 0; }
+    if (g === 'rewind' && dmg >= c.hp && !(c.backT > G.time)) { c.backT = G.time + 90; c.hp = Math.max(c.hp, c.maxHp / 2); c.spawnProt = Math.max(c.spawnProt || 0, 2); c.st.burn = c.st.poison = 0; G.fx.sparkle(c.pts[1], 1.2, 0x8ff0ff, 40); G.fx.ring(c.pts[1], 4, 0x8ff0ff, 0.5); G.sfx('weird', c.pos, 0.9); if (c === G.player) feed('Your watch turned back time. It needs 90 seconds now.'); return 0; }
     return dmg;
   };
   const sent = (c, q, held) => { if (!G.net || (held && G.time - (q.netT || 0) < 0.1)) return; q.netT = G.time; G.net.send({ t: 'use', i: q.id, o: X.arr(_o), d: X.arr(_d), h: held ? 1 : undefined, s: 1, w: 1, f: c.kind === 'bot' ? c.id : undefined }); };
@@ -87,7 +87,7 @@
         case 'skates': c.st.fast = Math.max(c.st.fast || 0, 0.15); if (c.onGround && c.anim.spd > 5 && Math.random() < dt * 12) G.fx.spark(_v.copy(c.pos).setY(c.pos.y + 0.08), 2, it.col.getHex(), 3); break;
         case 'cloak': { const busy = Math.hypot(c.vel.x, c.vel.z) > 0.6 || c.act || (me && G.input.fire) || (c.wa && c.wa.last != null && G.time - c.wa.last < 1); q.still = busy ? 0 : (q.still || 0) + dt; if (q.still > 1.2) { if (!(c.st.invis > 0)) G.fx.smoke(c.pts[1], 5, 0.9, 0x3c1f4f); c.st.invis = Math.max(c.st.invis || 0, 0.25); } break; }
         case 'magnet': for (const k of G.world.pickups) { if (!k.act || k.shop || k.age < 3) continue; const x = k.p.x - c.pos.x, z = k.p.z - c.pos.z, d = x * x + z * z; if (d < 81 && d > 1.4 && Math.abs(k.p.y - c.pos.y) < 4) k.mag = new V(c.pos.x, c.pos.y + 0.6, c.pos.z); } break;
-        case 'shield': if (c.hp < 40 && !(c.bubT > G.time)) { c.bubT = G.time + 45; c.st.shield = Math.max(c.st.shield || 0, 5); G.sfx('heal', c.pts[1], 0.8, 0.5); if (me) feed('Your shield switched itself on'); } break;
+        case 'shield': if (c.hp < c.maxHp * 0.4 && !(c.bubT > G.time)) { c.bubT = G.time + 45; c.st.shield = Math.max(c.st.shield || 0, 5); G.sfx('heal', c.pts[1], 0.8, 0.5); if (me) feed('Your shield switched itself on'); } break;
         case 'heat': c.st.burn = 0; break;
       }
     }

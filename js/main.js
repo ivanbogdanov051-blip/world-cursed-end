@@ -58,7 +58,7 @@
   };
   function begin(moved) {
     const pos = G.world.randomStreet();
-    const p = G.player = G.chars.create({ id: G.net.mode === 'solo' ? 'local' : G.net.myId, kind: 'player', team: 'player', name: Gm.name, pos, hp: 100, speed: 12, colors: { skin: Gm.colors[0], shirt: Gm.colors[1], pants: Gm.colors[2], hair: Gm.colors[3], eye: 0x101010 } });
+    const p = G.player = G.chars.create({ id: G.net.mode === 'solo' ? 'local' : G.net.myId, kind: 'player', team: 'player', name: Gm.name, pos, hp: G.chars.HP, speed: 12, colors: { skin: Gm.colors[0], shirt: Gm.colors[1], pants: Gm.colors[2], hair: Gm.colors[3], eye: 0x101010 } });
     p.sel = 0; p.spawnProt = 3; if (!moved) G.save.restore(p);
     Gm.camYaw = Math.random() * 6.28; p.yaw = Gm.camYaw;
     Gm.state = 'play'; G.state = 'play';

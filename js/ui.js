@@ -106,7 +106,7 @@
   const put = (id, k, v) => { if (had[id] !== v) { had[id] = v; $(id)[k] = v; } }, css = (id, k, v) => { const n = id + k; if (had[n] !== v) { had[n] = v; $(id).style[k] = v; } };
   U.update = function (dt) {
     const p = G.player; if (!p) return;
-    hurtA = Math.max(0, hurtA - dt * 1.2); css('dmg', 'opacity', (hurtA + (p.hp < 30 && !p.dead ? 0.25 + Math.sin(G.time * 5) * 0.1 : 0)).toFixed(2));
+    hurtA = Math.max(0, hurtA - dt * 1.2); css('dmg', 'opacity', (hurtA + (p.hp < p.maxHp * 0.3 && !p.dead ? 0.25 + Math.sin(G.time * 5) * 0.1 : 0)).toFixed(2));
     css('flashov', 'opacity', Math.min(1, G.fx.flashA).toFixed(2));
     hmT -= dt; $('cross').classList.toggle('hit', hmT > 0);
     const hp = Math.max(0, Math.round(p.hp));
@@ -220,7 +220,7 @@
       if (el._v !== vis) { el._v = vis; el.style.display = vis ? 'block' : 'none'; }
       if (vis) {
         el.style.transform = 'translate(' + ((tp.x + 1) / 2 * innerWidth).toFixed(1) + 'px,' + ((1 - tp.y) / 2 * innerHeight).toFixed(1) + 'px) translate(-50%,-100%)'; // moves without a new page layout
-        const h = Math.round(c.hp == null ? 100 : c.hp), tm = c.kind === 'bot' ? c.bot.leader : c.team2, mate = tm && G.player && tm === G.player.id, sig = h + c.name + mate + c.col[1].getHex();
+        const h = Math.round((c.hp == null ? 1 : c.hp / c.maxHp) * 100), tm = c.kind === 'bot' ? c.bot.leader : c.team2, mate = tm && G.player && tm === G.player.id, sig = h + c.name + mate + c.col[1].getHex();
         if (el._s !== sig) { el._s = sig; el.innerHTML = `${c.bot ? '<b class="bot">BOT</b> ' : ''}<span style="color:#${c.col[1].getHexString()}">${esc(c.name)}</span>${mate ? ' <b class="bot team">YOUR TEAM</b>' : ''}<div style="height:3px;width:44px;margin:2px auto 0;background:rgba(0,0,0,.5)"><div style="height:3px;width:${Math.max(0, h)}%;background:${h > 30 ? '#7be495' : '#ff4d4d'}"></div></div>`; }
       }
     }
