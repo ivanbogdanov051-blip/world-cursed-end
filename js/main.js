@@ -34,7 +34,7 @@
     await step(0.64, 'Teaching zombies to walk', () => { G.fx.init(); G.chars.initRender(); });
     await step(0.7, 'Forging ' + G.items.count + ' items', () => { G.items.initRender(); G.ui.init(); G.life.init(); if (Gm._seen) for (const i of Gm._seen) G.chaos.seen.add(i); });
     await step(0.8, 'Building the city', () => buildWorld((Math.random() * 1e9) | 0));
-    await step(0.92, 'Turning on the lights', () => { addEventListener('keydown', onKey); last = performance.now(); loop(last); }); // the first picture takes longest
+    await step(0.92, 'Turning on the lights', () => { addEventListener('keydown', onKey); last = performance.now(); loop(last); G.warmUp(); }); // the first picture takes longest
     LOAD.set(1, 'Ready'); await paint(); LOAD.hide();
   }
 
@@ -285,8 +285,8 @@
     pT += Math.min(raw, 0.25); pN++; if (pT < 2) return;
     const avg = pT / pN, top = G.basePR; pT = pN = 0; if (pHold > 0) pHold--;
     if (pWas) { const helped = avg < pWas * 0.94; pWas = 0; if (!helped) { G.setPixelRatio(pPrev); pHold = 15; return; } pNeed = Math.min(30, pNeed * 2); }
-    if (avg > 1 / 42) {
-      pGood = 0; const low = Math.min(top, avg > 1 / 28 ? 1 : 1.3);
+    if (avg > 1 / 50) {
+      pGood = 0; const low = Math.min(top, avg > 1 / 30 ? 1 : 1.2);
       if (!pHold && G.pr > low + 0.01) { pPrev = G.pr; pWas = avg; G.setPixelRatio(Math.max(low, G.pr * 0.75)); }
     } else if (avg < 1 / 54 && G.pr < top && ++pGood >= pNeed) { pGood = 0; G.setPixelRatio(Math.min(top, G.pr * 1.15)); }
   }

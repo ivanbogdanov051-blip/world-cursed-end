@@ -177,7 +177,7 @@
     pool = put(new THREE.PlaneGeometry(1, 1).rotateX(-PI / 2), add({ map: round, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 500, 1);
     const rg = new THREE.BufferGeometry(); rg.setAttribute('position', ribP = new THREE.BufferAttribute(new Float32Array(RN * RS * 6), 3)); rg.setAttribute('color', ribC = new THREE.BufferAttribute(new Float32Array(RN * RS * 6), 3)); ribP.setUsage(THREE.DynamicDrawUsage); ribC.setUsage(THREE.DynamicDrawUsage);
     const ix = []; for (let r = 0; r < RN; r++) for (let i = 0; i < RS - 1; i++) { const a = (r * RS + i) * 2; ix.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-    rg.setIndex(ix); ribM = new THREE.Mesh(rg, add({ vertexColors: true, side: THREE.DoubleSide })); ribM.frustumCulled = false; ribM.renderOrder = 3; ribM.visible = false; G.scene.add(ribM);
+    rg.setIndex(ix); ribM = new THREE.Mesh(rg, add({ vertexColors: true, side: THREE.DoubleSide, forceSinglePass: true })); ribM.frustumCulled = false; ribM.renderOrder = 3; ribM.visible = false; G.scene.add(ribM);
   };
   function push(m, i, M, c) { if (i >= m.userData.cap) return false; M.toArray(m.instanceMatrix.array, i * 16); c.toArray(m.instanceColor.array, i * 3); return true; }
   function flush(m, n, aM) { m.count = n; m.visible = n > 0; if (!n) return; m.instanceMatrix.updateRange.count = n * 16; m.instanceMatrix.needsUpdate = true; m.instanceColor.updateRange.count = n * 3; m.instanceColor.needsUpdate = true; if (aM) { aM.updateRange.count = n * 2; aM.needsUpdate = true; } }

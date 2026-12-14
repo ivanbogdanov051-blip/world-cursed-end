@@ -25,7 +25,7 @@
     P.barrel = G.mkInst(new THREE.CylinderGeometry(0.4, 0.4, 1.1, 14), new THREE.MeshStandardMaterial({ roughness: 0.45, metalness: 0.4 }), 80, true);
     for (const m of [P.debMesh, ...P.cars, P.wheel, P.rim, P.lights, P.beam, P.barrel]) G.scene.add(m);
   };
-  P.clear = function () { P.bodies.length = 0; P.pid = 0; };
+  P.clear = function () { P.bodies.length = solid.length = 0; P.pid = 0; };
 
   // ---------- car shape ----------
   // Cross-sections lofted along the length, so panels curve like pressed metal. Paint, glass, seams and lights are drawn in the shader from the local position.
@@ -236,9 +236,10 @@
   };
   // character standing on / pushed by cars & barrels
   P.charVs = function (c, r, h) {
-    let ground = false;
-    for (const b of P.bodies) {
-      const dx0 = c.pos.x - b.pos.x, dz0 = c.pos.z - b.pos.z;
+    let ground = false, lo = 0, up = solid.length; const x0 = c.pos.x - 5; // sorted along x by the last update
+    while (lo < up) { const m = (lo + up) >> 1; if (solid[m]._x < x0) lo = m + 1; else up = m; }
+    for (; lo < solid.length && solid[lo]._x < x0 + 10; lo++) {
+      const b = solid[lo], dx0 = c.pos.x - b.pos.x, dz0 = c.pos.z - b.pos.z;
       if (dx0 * dx0 + dz0 * dz0 > 12 || b.dead || b.kind === 'deb') continue;
       // car local frame (yaw only)
       _v.set(0, 0, 1).applyQuaternion(b.q); const yaw = Math.atan2(_v.x, _v.z);

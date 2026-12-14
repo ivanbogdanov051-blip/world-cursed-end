@@ -457,16 +457,16 @@
   // camera, nearest first, made again when the camera has turned or moved a little or something in the city changed.
   const FAR = { trunk: 190, crown: 260, ladder: 80, pole: 150, sig: 150, glass: 100, sign: 190, lamp: 260 }, CN = 20, CS = 40;
   const vCam = new THREE.PerspectiveCamera(), vF = new THREE.Frustum(), vB = new THREE.Box3(), vP = new V(1e9, 0, 0), vQ = new THREE.Quaternion(), rank = new Int16Array(CN * CN), dist = new Float32Array(CN * CN), start = new Int32Array(CN * CN + 1), slot = new Int16Array(7500), order = [];
-  let views = [], vFov = 0, vAsp = 0;
+  let views = [], tick = 0, vFov = 0, vAsp = 0;
   function makeViews() {
     views = []; vP.set(1e9, 0, 0);
     for (const k of ['facade', 'plain', 'glass', 'trunk', 'crown', 'ladder', 'pole', 'lamp', 'sign', 'sig']) {
       const b = W[k], aT = b.userData.aT, v = add(aT ? G.mkSurf(b.geometry, b.material, b.userData.cap, false) : G.mkInst(b.geometry, b.material, b.userData.cap, false));
-      v.renderOrder = b.renderOrder; b.visible = false; views.push({ b, v, far: FAR[k] || 1e9, small: k === 'plain', ver: -1 });
+      v.renderOrder = b.renderOrder; b.visible = false; views.push({ b, v, far: FAR[k] || 1e9, small: k === 'plain', ver: -1, at: -9 });
     }
   }
   W.cull = function () {
-    if (!views.length) return; const c = G.camera;
+    if (!views.length) return; const c = G.camera; tick++;
     const all = c.position.distanceToSquared(vP) > 9 || Math.abs(c.quaternion.dot(vQ)) < 0.9986 || c.fov > vFov + 4 || c.fov < vFov - 20 || c.aspect !== vAsp; // 3 m or 6 degrees
     if (all) {
       vP.copy(c.position); vQ.copy(c.quaternion); vFov = c.fov; vAsp = c.aspect;
@@ -481,7 +481,7 @@
       order.sort((a, b) => dist[a] - dist[b]); order.forEach((i, n) => { rank[i] = n; });
     }
     for (const w of views) {
-      const b = w.b, aT = b.userData.aT, ver = b.instanceMatrix.version + b.instanceColor.version + (aT ? aT.version : 0); if (!all && ver === w.ver) continue; w.ver = ver;
+      const b = w.b, aT = b.userData.aT, ver = b.instanceMatrix.version + b.instanceColor.version + (aT ? aT.version : 0); if (!all && (ver === w.ver || tick - w.at < 3)) continue; w.ver = ver; w.at = tick; // while a building falls: every third frame
       const M = b.instanceMatrix.array, C = b.instanceColor.array, n = b.count, v = w.v, VM = v.instanceMatrix.array, VC = v.instanceColor.array, A = aT && aT.array, VA = aT && v.userData.aT.array;
       start.fill(0, 0, order.length + 1);
       for (let i = 0, o = 0; i < n; i++, o += 16) {
@@ -888,7 +888,6 @@
     W.groundMat.emissive.setRGB(lv * (0.9 + Math.sin(G.time * 3) * 0.15), lv * 0.22, 0);
     W.regrow(dt); signals();
     // ceiling light of the building the camera is in or next to
-    if (!W.room) { W.room = new THREE.PointLight(0xffd2a0, 0, 24, 1.6); G.scene.add(W.room); }
     const q = G.camTarget || cam; let rb = null; for (const b of W.buildings) if (b.alive && Math.abs(q.x - b.x) < b.w / 2 + 7 && Math.abs(q.z - b.z) < b.d / 2 + 7 && q.y < 5) { const bd = Math.hypot(q.x - b.x, q.z - b.z); if (!rb || bd < W._rd) { rb = b; W._rd = bd; } }
     if (rb && rb !== W._rb) { W._rb = rb; W.room.position.set(rb.x, 3.6, rb.z); W.room.distance = Math.max(rb.w, rb.d) * 0.56 + 1; W.room.intensity = 0; }
     W.room.intensity = G.damp(W.room.intensity, rb ? 0.7 + G.env.night * 1.5 : 0, 5, dt);

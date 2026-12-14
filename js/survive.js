@@ -84,11 +84,14 @@
     marks.push({ p: p.clone(), r, t, d: t });
   };
   S.inMark = p => { for (const k of marks) if (Math.abs(p.y - k.p.y) < 6 && (p.x - k.p.x) ** 2 + (p.z - k.p.z) ** 2 < k.r * k.r) return k; return null; };
-  function drawMarks(dt) {
+  S.init = () => {
     if (!ring) {
       const g = new THREE.RingGeometry(0.92, 1, 40); g.rotateX(-Math.PI / 2);
-      ring = G.mkInst(g, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, toneMapped: false }), MAX * 2, false); ring.frustumCulled = false; G.scene.add(ring);
+      ring = G.mkInst(g, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true, toneMapped: false }), MAX * 2, false); ring.frustumCulled = false; G.scene.add(ring); ring.count = 0;
     }
+  };
+  function drawMarks(dt) {
+    S.init();
     let n = 0;
     for (let i = marks.length - 1; i >= 0; i--) {
       const k = marks[i]; k.t -= dt; if (k.t <= 0) { marks.splice(i, 1); continue; }

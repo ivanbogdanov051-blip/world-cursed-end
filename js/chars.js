@@ -771,7 +771,11 @@
       } else {
         move(c, dt);
         if (c.blend > 0) c.blend = Math.max(0, c.blend - dt * (own(c) ? 5 : 2.2));
-        feel(c, dt); placePose(c, dt);
+        // phones: people out of view or far away move their arms and legs every third frame only, in between the whole body slides along
+        const pp = c._pp || (c._pp = new V()), ld = c._ld = (c._ld || 0) + dt;
+        if (G.quality < 1 && c !== G.player && !c.act && !(c.blend > 0) && (c._lz = (c._lz || 0) + 1) % 3 && !G.seen(c.pts[2], 3 * c.scale, 45 * Math.max(1, c.scale))) { _v.subVectors(c.pos, pp); if (_v.lengthSq() < 25) for (const q of c.pts) q.add(_v); else placePose(c, 0); }
+        else { c._ld = 0; feel(c, ld); placePose(c, ld); }
+        pp.copy(c.pos);
       }
     }
     // separation

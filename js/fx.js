@@ -6,8 +6,9 @@
 
   const VS = `attribute float size; attribute float alpha; attribute vec3 col; varying vec3 vC; varying float vA; uniform float uScale;
     #include <fog_pars_vertex>
-    void main(){ vC=col; vA=alpha; vec4 mvPosition=modelViewMatrix*vec4(position,1.0);
-      gl_PointSize = alpha<=0.002 ? 0.0 : size*uScale/max(-mvPosition.z,0.25);
+    void main(){ vC=col; vec4 mvPosition=modelViewMatrix*vec4(position,1.0);
+      vA=alpha*(size>0.8?smoothstep(0.4,2.2,-mvPosition.z):1.0); // a big cloud right in front of the eyes fades out, it would fill the whole screen
+      gl_PointSize = vA<=0.002 ? 0.0 : size*uScale/max(-mvPosition.z,0.25);
       gl_Position=projectionMatrix*mvPosition;
       #include <fog_vertex>
     }`;
@@ -42,7 +43,7 @@
     this.colDirty = false;
   }
   PSys.prototype.spawn = function (x, y, z, vx, vy, vz, c, size, life, grav, drag, grow, alpha, fade) {
-    const i = this.next; this.next = (i + 1) % this.cap; if (i + 1 > this.hi) this.hi = i + 1;
+    const i = this.hi < this.cap ? this.hi++ : this.next++ % this.cap; // full: the oldest one makes room
     const i3 = i * 3;
     this.pos[i3] = x; this.pos[i3 + 1] = y; this.pos[i3 + 2] = z;
     this.vel[i3] = vx; this.vel[i3 + 1] = vy; this.vel[i3 + 2] = vz;
@@ -51,31 +52,32 @@
     this.alpha[i] = fade ? 0 : this.a0[i];
     this.colDirty = true;
   };
+  // Living particles are kept packed at the front, in order, so the cost follows what is in the air right now and not what has ever been.
   PSys.prototype.update = function (dt, wind) {
-    const P = this.pos, Vv = this.vel, L = this.life; let any = false;
-    const wx = wind.x * dt * 0.6, wz = wind.z * dt * 0.6;
-    for (let i = 0; i < this.hi; i++) {
-      if (L[i] <= 0) { if (this.alpha[i] !== 0) { this.alpha[i] = 0; any = true; } continue; }
-      any = true;
-      L[i] -= dt;
-      if (L[i] <= 0) { this.alpha[i] = 0; continue; }
-      const i3 = i * 3, dk = Math.max(0, 1 - this.drag[i] * dt);
-      Vv[i3] = Vv[i3] * dk + wx; Vv[i3 + 1] = Vv[i3 + 1] * dk - this.grav[i] * dt; Vv[i3 + 2] = Vv[i3 + 2] * dk + wz;
+    const P = this.pos, Vv = this.vel, L = this.life, C = this.col, all = [this.size, this.alpha, L, this.max, this.grav, this.drag, this.grow, this.a0, this.fade];
+    const wx = wind.x * dt * 0.6, wz = wind.z * dt * 0.6, n = this.hi; let w = 0;
+    for (let i = 0; i < n; i++) {
+      L[i] -= dt; if (L[i] <= 0) continue;
+      const i3 = w * 3;
+      if (w !== i) { const j = i * 3; for (let k = 0; k < 3; k++) { P[i3 + k] = P[j + k]; Vv[i3 + k] = Vv[j + k]; C[i3 + k] = C[j + k]; } for (let k = 0; k < 9; k++) all[k][w] = all[k][i]; this.colDirty = true; }
+      const dk = Math.max(0, 1 - this.drag[w] * dt);
+      Vv[i3] = Vv[i3] * dk + wx; Vv[i3 + 1] = Vv[i3 + 1] * dk - this.grav[w] * dt; Vv[i3 + 2] = Vv[i3 + 2] * dk + wz;
       P[i3] += Vv[i3] * dt; P[i3 + 1] += Vv[i3 + 1] * dt; P[i3 + 2] += Vv[i3 + 2] * dt;
-      if (P[i3 + 1] < 0.02 && this.grav[i] > 0) { P[i3 + 1] = 0.02; Vv[i3 + 1] *= -0.3; Vv[i3] *= 0.6; Vv[i3 + 2] *= 0.6; }
-      this.size[i] = Math.max(0.01, this.size[i] + this.grow[i] * dt);
-      const k = L[i] / this.max[i];
-      this.alpha[i] = this.fade[i] ? this.a0[i] * Math.min(1, (1 - k) * 6) * k : this.a0[i] * k;
+      if (P[i3 + 1] < 0.02 && this.grav[w] > 0) { P[i3 + 1] = 0.02; Vv[i3 + 1] *= -0.3; Vv[i3] *= 0.6; Vv[i3 + 2] *= 0.6; }
+      this.size[w] = Math.max(0.01, this.size[w] + this.grow[w] * dt);
+      const k = L[w] / this.max[w];
+      this.alpha[w] = this.fade[w] ? this.a0[w] * Math.min(1, (1 - k) * 6) * k : this.a0[w] * k;
+      w++;
     }
-    const up = a => { a.updateRange.count = this.hi * a.itemSize; a.needsUpdate = true; };
-    if (any) { up(this.aPos); up(this.aSize); up(this.aAlpha); } else { this.hi = this.next = 0; } // all gone: start at the front again
-    if (this.colDirty) { if (this.hi) up(this.aCol); this.colDirty = false; } this.pts.geometry.setDrawRange(0, this.hi);
+    this.hi = w; this.next = 0; this.pts.geometry.setDrawRange(0, w); if (!w) return;
+    const up = a => { a.updateRange.count = w * a.itemSize; a.needsUpdate = true; };
+    up(this.aPos); up(this.aSize); up(this.aAlpha); if (this.colDirty) { up(this.aCol); this.colDirty = false; }
   };
 
   F.init = function () {
     if (F.N) return;
     const hi = G.quality > 0;
-    F.N = new PSys(hi ? 5000 : 2000, false); F.A = new PSys(hi ? 6000 : 2400, true);
+    F.N = new PSys(hi ? 5000 : 900, false); F.A = new PSys(hi ? 6000 : 1400, true);
     G.scene.add(F.N.pts); G.scene.add(F.A.pts);
     // tracers
     F.TC = 500;
@@ -88,10 +90,11 @@
     // rings
     F.rings = [];
     const rg = new THREE.RingGeometry(0.82, 1, 48); rg.rotateX(-Math.PI / 2);
-    for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); m.visible = false; m.userData = { t: 0, d: 1, r: 1 }; G.scene.add(m); F.rings.push(m); }
+    for (let i = 0; i < 10; i++) { const m = new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true })); m.visible = false; m.userData = { t: 0, d: 1, r: 1 }; G.scene.add(m); F.rings.push(m); }
     // flash lights
     F.lights = [];
     for (let i = 0; i < (hi ? 4 : 1); i++) { const l = new THREE.PointLight(0xffaa55, 0, 30, 2); l.userData = { t: 0, d: 1, i: 0 }; G.scene.add(l); F.lights.push(l); }
+    G.scene.add(G.world.room = new THREE.PointLight(0xffd2a0, 0, 24, 1.6)); // lamp for rooms. All lights exist from the start: one more light later means preparing every surface again
     F.lightN = 0;
     // scorch decals
     const cg = new THREE.CircleGeometry(1, 18); cg.rotateX(-Math.PI / 2);

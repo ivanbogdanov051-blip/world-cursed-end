@@ -9,7 +9,7 @@
   const area = (e, r, at) => { const p = ppos(), a = e.r() * 6.283, d = Math.sqrt(e.r()) * (at && e.r() < at ? 5 : r); return new V(p.x + Math.sin(a) * d, 0, p.z + Math.cos(a) * d); }; // spread evenly; at: how often it lands close to you
   const S = G.survive, hidden = () => S.sheltered(pl());
   const rate = (st, key, dt, per, fn) => { st[key] = (st[key] || 0) + dt * per; let n = 0; while (st[key] >= 1 && n < 20) { st[key]--; n++; fn(); } };
-  const MAXE = () => G.quality > 0 ? 34 : 20;
+  const MAXE = () => G.quality > 0 ? 34 : 14;
   const spawn = (type, n, e, a, b) => { for (let i = 0; i < n; i++) { if (type === 'ally' ? G.chars.count('ally') >= 10 : G.chars.count('enemy') >= MAXE()) return; G.chars.spawn(type, around(e, a, b)); } };
   const enemies = () => G.chars.list.filter(c => c.team === 'enemy' && !c.dead && !c.removed);
   const hue = (t, s, l) => new Col().setHSL(((t % 1) + 1) % 1, s, l);

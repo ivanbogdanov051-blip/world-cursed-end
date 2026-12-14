@@ -30,7 +30,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 #vig{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 62%,rgba(0,0,0,.34));}
 #dmg{position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at center,transparent 40%,rgba(200,0,0,.65));opacity:0;transition:opacity .15s}
 #flashov{position:fixed;inset:0;pointer-events:none;background:#fff;opacity:0}
-#tint{position:fixed;inset:0;pointer-events:none;opacity:0;mix-blend-mode:multiply}
+@media (pointer:coarse){#vig{display:none}}
 /* loading screen */
 #load{position:fixed;inset:0;z-index:50;background:#160a0c;overflow:hidden;transition:opacity .6s;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;padding:0 24px max(34px,env(safe-area-inset-bottom))}
 #load.out{opacity:0;pointer-events:none}
@@ -214,7 +214,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 })();
 </script>
 <canvas id="c"></canvas>
-<div id="tint"></div><div id="vig"></div><div id="dmg"></div><div id="flashov"></div>
+<div id="vig"></div><div id="dmg"></div><div id="flashov"></div>
 
 <div id="hud" hidden>
   <div id="hp"><div class="lbl"><span id="pname">You</span><span id="cash">$0</span><span id="cashup"></span><span id="hpt">200</span></div><div class="bar"><div class="fill" id="hpf"></div></div><div id="status"></div></div>

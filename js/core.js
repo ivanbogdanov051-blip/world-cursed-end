@@ -60,8 +60,8 @@ window.G = window.G || {};
     const hi = G.quality > 0; if (!hi) cheapLight();
     const r = new THREE.WebGLRenderer({ canvas, antialias: G.isMobile && !hi, powerPreference: 'high-performance', stencil: false });
     const dpr = devicePixelRatio || 1, area = Math.max(1, innerWidth * innerHeight);
-    // phones have small, very dense screens: draw up to 2 x 2 dots per point, with smooth edges, but never more than about 2 million dots (tablets)
-    G.basePR = G.isMobile ? Math.min(dpr, hi ? 1.5 : 2, Math.max(1, Math.sqrt(2.2e6 / area))) : Math.min(dpr, hi ? 1.5 : 1.15);
+    // phones have small, very dense screens: draw up to 1.6 x 1.6 dots per point, with smooth edges, but never more than about 2 million dots (tablets)
+    G.basePR = G.isMobile ? Math.min(dpr, hi ? 1.5 : 1.6, Math.max(1, Math.sqrt(2.2e6 / area))) : Math.min(dpr, hi ? 1.5 : 1.15);
     G.pr = G.basePR;
     r.setPixelRatio(G.pr);
     r.setSize(innerWidth, innerHeight);
@@ -134,6 +134,21 @@ window.G = window.G || {};
     G.exposure = 1; G.tod = 0.1; // time of day: 0 sunrise, 0.36 noon, 0.72 sunset, rest is night
     if (G.post) G.post.init();
     addEventListener('resize', G.onResize);
+  };
+  // Draw one of everything behind the loading screen. Otherwise the graphics chip prepares each effect the first time it shows up, and the game freezes for a moment.
+  const warm = [], A1 = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
+  const keep = [[THREE.MeshBasicMaterial, A1], [THREE.MeshBasicMaterial, {}], [THREE.MeshBasicMaterial, { transparent: true, opacity: 0.9 }], [THREE.MeshStandardMaterial, {}], [THREE.MeshStandardMaterial, { flatShading: true }], [THREE.MeshStandardMaterial, { transparent: true, opacity: 0.85 }]];
+  G.warmUp = function () {
+    const undo = [], g0 = new THREE.BoxGeometry(1, 1, 1); G.survive.init();
+    // the kinds of surface that disasters and gadgets make later on; kept so that the prepared versions are not thrown away
+    const kinds = keep.map(([T, o]) => new THREE.Mesh(g0, new T(o))); warm.push(...kinds); for (const k of kinds) { k.castShadow = k.receiveShadow = false; G.scene.add(k); }
+    G.scene.traverse(o => {
+      const g = o.geometry, r = g && g.drawRange, q = [o, o.visible, o.frustumCulled, o.count, r, r && r.count]; undo.push(q);
+      o.visible = true; o.frustumCulled = false; if (o.isInstancedMesh) o.count = 1; if (r && r.count === 0) r.count = 3;
+    });
+    try { G.post.render(); } catch (e) { console.warn(e); }
+    for (const k of kinds) G.scene.remove(k);
+    for (const [o, v, f, n, r, c] of undo) { o.visible = v; o.frustumCulled = f; if (o.isInstancedMesh) o.count = n; if (r) r.count = c; }
   };
   G.onResize = function () {
     G.camera.aspect = innerWidth / innerHeight; G.camera.updateProjectionMatrix();
@@ -208,14 +223,16 @@ window.G = window.G || {};
       A.noise = buf;
     } catch (e) { A.ctx = null; }
   };
-  const lastT = {};
+  const lastT = {}; let calls = 6, callT = 0;
   function out(pos, vol) {
     const ctx = A.ctx; let g = vol, pan = 0;
     if (pos) {
       const cam = G.camera.position, dx = pos.x - cam.x, dy = pos.y - cam.y, dz = pos.z - cam.z;
       const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
       g = vol / (1 + d * 0.035 + d * d * 0.0015);
-      if (g < 0.012) return null;
+      if (g < (G.isMobile ? 0.03 : 0.012)) return null;
+      // phones: about a dozen sounds a second around you are plenty, your own always play
+      if (G.isMobile) { calls = Math.min(6, calls + (ctx.currentTime - callT) * 12); callT = ctx.currentTime; if (calls < 1) return null; calls--; }
       const e = G.camera.matrixWorld.elements;
       pan = G.clamp((dx * e[0] + dy * e[1] + dz * e[2]) / (d + 0.001), -1, 1) * 0.75;
     }
