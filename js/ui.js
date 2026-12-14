@@ -47,8 +47,8 @@
   function actHint(k) { return { slap: 'Quick and rude', uppercut: 'Sends them up', headbutt: 'Short range', trip: 'No damage, big fall', tackle: 'Dive into someone', hug: 'Heals you both', highfive: 'Heals you both', fist: 'Heals you both', shake: 'Heals you both', spinkick: 'Hits everyone around you', slam: 'Throws them behind you', scare: 'Makes people run', revive: 'Get a friend back up' }[k] || ''; }
   U.mstat = t => { $('mstat').textContent = t; };
   U.hideMenu = () => { $('menu').hidden = true; $('hud').hidden = false; if (G.isMobile) $('touch').hidden = false; };
-  U.anyPanel = () => !$('pemote').hidden || !$('pact').hidden || !$('pcodex').hidden || !$('peco').hidden || !$('pgear').hidden || G.input.typing;
-  U.closePanels = () => { ['pemote', 'pact', 'pcodex', 'peco', 'pgear'].forEach(i => $(i).hidden = true); };
+  U.anyPanel = () => !$('pemote').hidden || !$('pact').hidden || !$('pcodex').hidden || !$('peco').hidden || !$('pgear').hidden || !$('pplay').hidden || G.input.typing;
+  U.closePanels = () => { ['pemote', 'pact', 'pcodex', 'peco', 'pgear', 'pplay'].forEach(i => $(i).hidden = true); };
   U.toggle = function (id) {
     const el = $(id), was = !el.hidden; U.closePanels();
     if (!was) { el.hidden = false; if (document.pointerLockElement) document.exitPointerLock(); if (id === 'pcodex') U.codex(U.ctab || 'items'); }
@@ -234,7 +234,7 @@
     const cv = $('c');
     const onStart = e => {
       for (const t of e.changedTouches) {
-        if (t.target.closest && (t.target.closest('.btn') || t.target.closest('#bar') || t.target.closest('#spec') || t.target.closest('.pan') || t.target.closest('#chatin'))) continue;
+        if (t.target.closest && (t.target.closest('.btn') || t.target.closest('#bar') || t.target.closest('#spec') || t.target.closest('.pan') || t.target.closest('#tpask') || t.target.closest('#chatin'))) continue;
         if (t.clientX < innerWidth * 0.42 && jId === null) { jId = t.identifier; jx = t.clientX; jy = t.clientY; joy.style.display = 'block'; joy.style.left = (jx - 60) + 'px'; joy.style.top = (jy - 60) + 'px'; knob.style.transform = ''; }
         else if (lId === null) { lId = t.identifier; lx = t.clientX; ly = t.clientY; }
       }
@@ -263,7 +263,7 @@
     document.querySelectorAll('#trow .btn').forEach(b => b.addEventListener('touchstart', e => {
       e.preventDefault(); const k = b.dataset.k;
       if (k === 'kick' || k === 'push' || k === 'hold') G.game.doAct(k);
-      else if (k === 'acts') U.toggle('pact'); else if (k === 'emotes') U.toggle('pemote'); else if (k === 'codex') U.toggle('pcodex'); else if (k === 'chat') U.chatOpen(); else if (k === 'view') G.game.toggleView(); else if (k === 'house') G.home.menu(); else if (k === 'gear') G.gear.menu();
+      else if (k === 'acts') U.toggle('pact'); else if (k === 'emotes') U.toggle('pemote'); else if (k === 'codex') U.toggle('pcodex'); else if (k === 'chat') U.chatOpen(); else if (k === 'view') G.game.toggleView(); else if (k === 'house') G.home.menu(); else if (k === 'gear') G.gear.menu(); else if (k === 'play') G.tp.menu();
     }, { passive: false }));
   }
 })(window.G);

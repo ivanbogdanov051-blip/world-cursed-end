@@ -110,6 +110,8 @@
     if (c === 'KeyC') Gm.toggleView();
     if (c === 'KeyM') G.home.menu();
     if (c === 'KeyP') G.gear.key();
+    if (c === 'KeyO') G.tp.menu();
+    if (c === 'KeyJ' || c === 'KeyK') G.tp.say(c === 'KeyJ'); // answer a teleport request
     if (c === 'KeyI' || c === 'Tab') G.ui.toggle('pcodex');
   }
 
@@ -313,7 +315,7 @@
       G.world.update(sdt);
       G.chaos.update(dt); G.survive.update(sdt);
       G.bots.update(sdt); G.home.update(sdt);
-      G.net.update(dt); G.save.update(dt);
+      G.net.update(dt); G.tp.update(dt); G.save.update(dt);
     } else {
       G.chars.update(sdt); G.phys.update(sdt); G.world.update(sdt);
     }

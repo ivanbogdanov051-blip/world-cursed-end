@@ -220,6 +220,8 @@
       case 'st': state(m); break;
       case 'sts': if (Array.isArray(m.a)) for (const q of m.a) { const s = cleanState(q); if (s) state(s); } break;
       case 'chat': if (typeof m.m === 'string') { const n = N.info.get(m.f); G.ui.chat((n ? n.name : 'Player') + (n && n.bot ? ' [BOT]' : ''), m.m.slice(0, 160), src ? '#' + src.col[1].getHexString() : '#ccc'); G.sfx('chat', null, 0.6); if (N.mode === 'host') G.bots.hear(src, m.m); } break;
+      case 'tq': if (me && src && m.to) G.tp.asked(me, src); break; // somebody wants to teleport to me, or to a bot I run
+      case 'ta': if (m.to === N.myId) G.tp.answer(m.f, !!m.ok, vec(m.p, 3, 3000) ? m.p : null); break;
       case 'gift': if (m.to === N.myId && G.items.ITEMS[m.i]) G.game.gift(m.i); break; // a bot dropped something for me
       case 'use': if (src && vec(m.o, 3, 3000) && vec(m.d, 3, 3000)) G.items.remoteUse(src, m); break;
       case 'hq': if (N.mode === 'host' && m.to === N.myId) G.home.serve(m.f, m); break; // somebody wants to do something with a house

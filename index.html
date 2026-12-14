@@ -139,6 +139,8 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 #death h2{font-size:clamp(34px,7vw,56px)}
 #score{position:absolute;left:14px;top:78px;font:600 12px Inter;color:var(--dim);text-shadow:0 1px 4px #000}
 .bot{font:700 10px "Chakra Petch",Inter,sans-serif;background:var(--acc2);color:#1b0a08;border-radius:4px;padding:1px 5px;text-shadow:none;vertical-align:1px}.bot.team{background:var(--good)}
+#tpask{position:absolute;left:50%;top:27%;transform:translateX(-50%);z-index:2;pointer-events:auto;width:min(300px,80vw);background:#1f0f11;border:1px solid var(--acc2);border-radius:12px;padding:10px 12px 13px;text-align:center;overflow:hidden}#tpask p{margin:0 0 8px;font-size:14px;overflow-wrap:anywhere}#tpask div{display:flex;gap:8px}#tpask button{flex:1;min-height:40px;padding:6px 10px}#tpask i{position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--acc2);transform-origin:left;transition:transform .25s linear}
+@media (max-height:500px){#tpask{top:30%;width:240px;padding:6px 10px 10px}#tpask p{font-size:13px;margin-bottom:5px}}@media (max-width:700px) and (orientation:portrait){#tpask{left:10px;top:54%;transform:none;width:200px}}
 /* panels */
 .pan{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(720px,94vw);max-height:84%;overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;background:var(--panel);border:1px solid #5a2f2b;border-radius:16px;padding:18px;touch-action:pan-y;backdrop-filter:blur(6px)}
 .pan h3{font-size:22px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px}
@@ -152,7 +154,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 .tabs button.on{background:var(--acc);color:#1b0a08}
 #cash,#ecoc{color:#8ef0a6}#hp .lbl #cash{margin-left:auto;font-size:15px}#hp .lbl #hpt{min-width:26px;text-align:right}#ecoc{margin-left:auto}
 #cashup{position:absolute;right:34px;top:-2px;color:#8ef0a6;opacity:0;text-shadow:0 1px 3px #000}#cashup.go{animation:cu 1.4s ease-out}@keyframes cu{0%{opacity:1;transform:translateY(22px)}60%{opacity:1}100%{opacity:0;transform:translateY(40px)}}
-:is(#ecob,#gearb) .en{color:var(--dim);margin:0 0 10px;font-size:14px}:is(#ecob,#gearb) .en b{color:var(--acc2)}:is(#ecob,#gearb) h4{margin:0 0 6px;font:700 14px "Chakra Petch",Inter,sans-serif}
+:is(#ecob,#gearb,#playb) .en{color:var(--dim);margin:0 0 10px;font-size:14px}:is(#ecob,#gearb,#playb) .en b{color:var(--acc2)}:is(#ecob,#gearb,#playb) h4{margin:0 0 6px;font:700 14px "Chakra Petch",Inter,sans-serif}
 .er{display:flex;gap:10px;align-items:center;background:rgba(0,0,0,.32);border-radius:10px;padding:7px 10px;margin-top:6px}.er p{margin:0;flex:1}.er small{display:block;color:var(--dim);font-size:12px}.er button{min-height:38px;padding:6px 14px;white-space:nowrap}.er i{display:inline-flex;gap:3px;margin-left:8px;vertical-align:1px}.er s{width:14px;height:7px;border-radius:2px;background:rgba(255,255,255,.16)}.er s.on{background:var(--good)}#peco button:disabled{opacity:.4;cursor:default}
 /* shop, chests and house upgrades: small rows in as many columns as fit, so that most of it is visible at once */
 #peco{width:min(1180px,96vw);max-height:92%;padding:12px 14px}#peco h3{font-size:18px;margin-bottom:6px}#peco h3 button{min-height:32px;padding:4px 12px;font-size:13px}#peco .tabs{margin-bottom:6px}#peco .tabs button{min-height:32px;padding:4px 12px;font-size:13px}#ecob .en{font-size:12.5px;margin-bottom:6px}#ecob h4{font-size:13px;margin:8px 0 4px}#ecob>button{min-height:32px;padding:4px 12px;font-size:13px}
@@ -170,8 +172,8 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 #joy{position:absolute;width:120px;height:120px;border-radius:50%;border:2px solid rgba(255,255,255,.25);background:rgba(0,0,0,.2);display:none}
 #joy i{position:absolute;left:35px;top:35px;width:50px;height:50px;border-radius:50%;background:rgba(255,255,255,.35)}
 @media (max-width:700px){#mini{width:104px;height:104px}#room{top:124px}#feed{top:300px;width:170px;font-size:11px}#banner{width:88vw;top:160px}#stack{top:300px}#score{max-width:55vw}#chatlog{bottom:170px}#bar div{height:50px}#bar div b{margin-top:8px;font-size:10px}#iname{bottom:72px}}
-@media (max-height:500px){#mini{width:92px;height:92px;top:10px}#room{top:10px;right:116px;max-width:130px}#banner{width:40vw;top:8px}#stack{top:84px}#feed{top:116px;right:224px;width:200px;font-size:11px}#chatlog{bottom:80px;width:38vw;max-height:74px;font-size:12px}#bar div{width:54px;height:50px}#bar div b{margin-top:8px;font-size:10px}#iname{bottom:68px;font-size:13px}#tfire{width:76px;height:76px;right:calc(16px + env(safe-area-inset-right));bottom:16px}#tjump{width:60px;height:60px;right:calc(100px + env(safe-area-inset-right));bottom:12px}#tuse{width:52px;height:52px;right:calc(28px + env(safe-area-inset-right));bottom:100px}#trow{bottom:158px;width:232px;gap:4px}#trow .btn{width:42px;height:42px;font-size:9px}#bar{gap:4px}#bar div{width:43px;padding:4px}}
-@media (max-width:700px) and (orientation:portrait){#bar{flex-wrap:wrap;width:min(326px,96vw);gap:4px}#bar div{width:calc(20% - 4px);height:44px}#bar div b{-webkit-line-clamp:1;margin-top:9px}#iname{bottom:112px;left:14px;transform:none;max-width:52vw;overflow:hidden;text-overflow:ellipsis}#tfire{bottom:calc(150px + env(safe-area-inset-bottom))}#tjump{bottom:calc(122px + env(safe-area-inset-bottom))}#tuse{bottom:calc(246px + env(safe-area-inset-bottom))}#trow{bottom:calc(312px + env(safe-area-inset-bottom))}#chatlog{bottom:220px}#spec{bottom:calc(196px + env(safe-area-inset-bottom))}}
+@media (max-height:500px){#mini{width:92px;height:92px;top:10px}#room{top:10px;right:116px;max-width:130px}#banner{width:40vw;top:8px}#stack{top:84px}#feed{top:116px;right:224px;width:200px;font-size:11px}#chatlog{bottom:80px;width:38vw;max-height:74px;font-size:12px}#bar div{width:54px;height:50px}#bar div b{margin-top:8px;font-size:10px}#iname{bottom:68px;font-size:13px}#tfire{width:76px;height:76px;right:calc(16px + env(safe-area-inset-right));bottom:16px}#tjump{width:60px;height:60px;right:calc(100px + env(safe-area-inset-right));bottom:12px}#tuse{width:52px;height:52px;right:calc(28px + env(safe-area-inset-right));bottom:100px}#trow{bottom:158px;width:278px;gap:4px}#trow .btn{width:42px;height:42px;font-size:9px}#bar{gap:4px}#bar div{width:43px;padding:4px}}
+@media (max-width:700px) and (orientation:portrait){#banner{left:10px;top:112px;transform:none;width:calc(100vw - 184px)}#banner .tm{max-width:100%}#bar{flex-wrap:wrap;width:min(326px,96vw);gap:4px}#bar div{width:calc(20% - 4px);height:44px}#bar div b{-webkit-line-clamp:1;margin-top:9px}#iname{bottom:112px;left:14px;transform:none;max-width:52vw;overflow:hidden;text-overflow:ellipsis}#tfire{bottom:calc(150px + env(safe-area-inset-bottom))}#tjump{bottom:calc(122px + env(safe-area-inset-bottom))}#tuse{bottom:calc(246px + env(safe-area-inset-bottom))}#trow{bottom:calc(312px + env(safe-area-inset-bottom));width:153px}#chatlog{bottom:220px}#spec{bottom:calc(196px + env(safe-area-inset-bottom))}}
 @media (pointer:coarse){#prompt{left:14px;top:auto;transform:none;text-align:left;font-size:13px;padding:5px 9px}#prompt small{font-size:11px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}}
 @media (pointer:coarse) and (max-width:700px) and (orientation:portrait){#prompt{bottom:134px;width:max-content;max-width:min(186px,48vw)}}
 @media (pointer:coarse) and (max-height:500px){#prompt{bottom:160px;width:max-content;max-width:38vw}}
@@ -183,7 +185,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 .pan .tabs,#peco .tabs{gap:4px;margin-bottom:4px}.pan .tabs button,#peco .tabs button{min-height:32px;padding:3px 10px;font-size:12px}
 .grid{grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:4px}.grid button{min-height:36px;padding:3px 6px;font-size:11.5px;line-height:1.15;border-radius:8px}.grid button small{font-size:10px}
 #codexl{grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:4px;font-size:10px;line-height:1.25}#codexl div{padding:3px 6px}
-:is(#ecob,#gearb) .en{font-size:11px;line-height:1.3;margin-bottom:4px}:is(#ecob,#gearb) h4{font-size:12px;margin:5px 0 3px}#ecob>button,#gearb button{min-height:32px;padding:3px 10px;font-size:12px}
+:is(#ecob,#gearb,#playb) .en{font-size:11px;line-height:1.3;margin-bottom:4px}:is(#ecob,#gearb,#playb) h4{font-size:12px;margin:5px 0 3px}#ecob>button,#gearb button{min-height:32px;padding:3px 10px;font-size:12px}
 .eg{grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:4px}.pan .er,#peco .er{padding:3px 6px;gap:5px;font-size:11px;line-height:1.2}.pan .er small,#peco .er small{font-size:10px;line-height:1.2}.pan .er button,#peco .er button{min-height:32px;padding:2px 7px;font-size:11px}#peco .er i{margin-left:4px}#peco .er s{width:6px;height:5px}
 #menu{padding:max(8px,env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left))}#menu .card{padding:12px 14px;border-radius:14px}#menu h1{font-size:30px}#menu .sub{font-size:12px;line-height:1.3;margin:4px 0 6px}#menu label{font-size:12px;margin:6px 0 3px}#menu .row{margin:6px 0!important;gap:6px}#menu button{min-height:40px;padding:6px 12px;font-size:14px}#menu input#nm{min-height:38px;padding:6px 10px}#menu details{margin-top:6px;font-size:12px}#mstat{min-height:0;margin-top:4px}#preview{zoom:.75}
 }
@@ -209,7 +211,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
     go(); hintT = setInterval(go, 4000);
   }
   hint();
-  document.addEventListener('load', function (e) { if (e.target.tagName === 'SCRIPT' && n < 30) { n++; L.set(0.45 * n / 30); } }, true);
+  document.addEventListener('load', function (e) { if (e.target.tagName === 'SCRIPT' && n < 31) { n++; L.set(0.45 * n / 31); } }, true);
   document.addEventListener('error', function (e) { if (e.target.tagName === 'SCRIPT') { L.set = function () { }; L.fail('A game file did not load. Check your connection and reload the page.'); } }, true);
 })();
 </script>
@@ -231,6 +233,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
   <div id="iname"></div>
   <div id="spec"></div>
   <div id="bar"></div>
+  <div id="tpask" hidden role="alertdialog" aria-label="Teleport request"><p><b id="tpname"></b> wants to teleport to you</p><div><button class="pri" id="tpyes">Yes</button><button id="tpno">No</button></div><i id="tpbar"></i></div>
   <div id="death" hidden><div><h2>Wrecked</h2><p id="dtxt">Respawning…</p></div></div>
 </div>
 
@@ -250,6 +253,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
     <div class="btn" data-k="view">VIEW</div>
     <div class="btn" data-k="house">HOUSE</div>
     <div class="btn" data-k="gear">GEAR</div>
+    <div class="btn" data-k="play">PEOPLE</div>
   </div>
 </div>
 
@@ -272,9 +276,10 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
       <p>Wearing things: hold a jetpack, boots, a coat, a helmet or a watch and press <kbd>P</kbd> to put it on. With anything else in your hand, <kbd>P</kbd> shows what you wear. With a worn jetpack you hold <kbd>Space</kbd> in the air to fly, and you can shoot at the same time.</p>
       <p>Items, money, score and house are saved on this device. To start over, use the buttons in this menu or under <kbd>P</kbd>.</p>
       <p>Ladders (yellow, also marked on the map): walk into one to grab it, <kbd>W</kbd> up, <kbd>S</kbd> down, <kbd>Space</kbd> to let go.</p>
-      <p><kbd>F</kbd> kick, <kbd>G</kbd> push, <kbd>H</kbd> hold and throw, <kbd>V</kbd> all moves, <kbd>B</kbd> emotes, <kbd>T</kbd> or <kbd>Enter</kbd> chat, <kbd>I</kbd> item and disaster index, <kbd>Esc</kbd> free the mouse.</p>
+      <p><kbd>F</kbd> kick, <kbd>G</kbd> push, <kbd>H</kbd> hold and throw, <kbd>V</kbd> all moves, <kbd>B</kbd> emotes, <kbd>T</kbd> or <kbd>Enter</kbd> chat, <kbd>I</kbd> item and disaster index, <kbd>O</kbd> people in the city, <kbd>Esc</kbd> free the mouse.</p>
       <p>In a car: <kbd>W</kbd><kbd>S</kbd> gas and brake, <kbd>A</kbd><kbd>D</kbd> steer, <kbd>Space</kbd> handbrake, click to honk, <kbd>E</kbd> get out.</p>
       <p>Bots read the chat: team up, follow me, stay, attack Rex, truce, give me a gun, dance, hug, drive, smash a building. Use a name to pick one bot, or say everyone.</p>
+      <p>Teleport: press <kbd>O</kbd> (PEOPLE on phones) and ask somebody. If they say yes, you appear next to them. When somebody asks you, press <kbd>J</kbd> for yes or <kbd>K</kbd> for no.</p>
       <p>On phones: left thumb moves, right thumb looks, buttons on the right.</p>
     </details>
   </div>
@@ -283,6 +288,8 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 <div class="pan" id="pemote" hidden><h3>Emotes <button data-close>Close</button></h3><div class="grid" id="gemote"></div></div>
 <div class="pan" id="pact" hidden><h3>Moves <button data-close>Close</button></h3><div class="grid" id="gact"></div></div>
 <div class="pan" id="pcodex" hidden><h3><span id="ctitle">Index</span> <button data-close>Close</button></h3><div class="tabs"><button id="tbi" class="on">Items</button><button id="tbe">Disasters and blessings</button></div><div id="codexl"></div></div>
+
+<div class="pan" id="pplay" hidden><h3>People in the city <button data-close>Close</button></h3><div id="playb"></div></div>
 
 <div class="pan" id="pgear" hidden><h3>My gear <button data-close>Close</button></h3><div id="gearb"></div></div>
 
@@ -316,6 +323,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 <script src="js/chaos.js"></script>
 <script src="js/net.js"></script>
 <script src="js/ui.js"></script>
+<script src="js/teleport.js"></script>
 <script src="js/main.js"></script>
 <script src="js/install.js"></script>
 </body>
