@@ -72,14 +72,17 @@
     return new V(b.x, Math.max(0, b.y) + 0.05, b.z);
   }
   function go(p, c, at) {
-    const known = c.kind === 'bot' || c.net, to = spot(c, known ? null : at && new V(...at));
+    const known = c.kind === 'bot' || c.net, to = spot(c, known ? null : at && new V(...at)), far = Math.hypot(c.pos.x - to.x, c.pos.z - to.z) > 0.3;
+    T.jump(p, to, far ? Math.atan2(c.pos.x - to.x, c.pos.z - to.z) : null); // look at them
+  }
+  T.jump = function (p, to, yaw) {
     const puff = () => { G.fx.sparkle(p.pos.clone().setY(p.pos.y + 1), 1, 0xc77dff, 24); G.sfx('zap', p.pos, 0.7, 1.5); };
     puff(); if (p.car) G.phys.exitCar(p); if (p.hold) G.chars.release(p, 0);
     p.heldBy = null; p.rag = false; p.blend = 0; p.act = null; p.emote = -1;
     G.items.moveChar(p, to); p.vel.set(0, 0, 0); p.onGround = true; p.air = 0; p._pv = null; G.chars.setPoseNow(p);
-    const a = Math.atan2(c.pos.x - to.x, c.pos.z - to.z); if (Math.hypot(c.pos.x - to.x, c.pos.z - to.z) > 0.3) p.yaw = G.game.camYaw = a; // look at them
+    if (yaw != null) p.yaw = G.game.camYaw = yaw;
     puff();
-  }
+  };
 
   // ---------- on screen ----------
   let html = '';

@@ -220,7 +220,7 @@
       if (el._v !== vis) { el._v = vis; el.style.display = vis ? 'block' : 'none'; }
       if (vis) {
         el.style.transform = 'translate(' + ((tp.x + 1) / 2 * G.vw).toFixed(1) + 'px,' + ((1 - tp.y) / 2 * G.vh).toFixed(1) + 'px) translate(-50%,-100%)'; // moves without a new page layout
-        const h = Math.round((c.hp == null ? 1 : c.hp / c.maxHp) * 100), tm = c.kind === 'bot' ? c.bot.leader : c.team2, mate = tm && G.player && tm === G.player.id, sig = h + c.name + mate + c.col[1].getHex();
+        const h = Math.round((c.hp == null ? 1 : Math.min(1, c.hp / c.maxHp)) * 100), tm = c.kind === 'bot' ? c.bot.leader : c.team2, mate = tm && G.player && tm === G.player.id, sig = h + c.name + mate + c.col[1].getHex();
         if (el._s !== sig) { el._s = sig; el.innerHTML = `${c.bot ? '<b class="bot">BOT</b> ' : ''}<span style="color:#${c.col[1].getHexString()}">${esc(c.name)}</span>${mate ? ' <b class="bot team">YOUR TEAM</b>' : ''}<div style="height:3px;width:44px;margin:2px auto 0;background:rgba(0,0,0,.5)"><div style="height:3px;width:${Math.max(0, h)}%;background:${h > 30 ? '#7be495' : '#ff4d4d'}"></div></div>`; }
       }
     }
