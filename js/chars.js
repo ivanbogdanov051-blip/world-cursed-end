@@ -329,7 +329,7 @@
     if (c.team === 'player' && (G.mods.god || c.spawnProt > 0)) { G.fx.spark(c.pts[1], 4, 0x88ccff, 4); return; }
     if (c.st.shield > 0) { G.fx.spark(c.pts[1], 4, 0x66ccff, 5); return; }
     if (src && src.team === 'ally' && c.team === 'player') return;
-    if (c.team === 'player') { if (!src) dmg = G.survive.soften(c, dmg); else if (src.team === 'enemy') dmg *= 0.75; dmg = G.gear.guard(c, dmg, src); if (!(dmg > 0)) return; c.hurtT = G.time; }
+    if (c.team === 'player') { if (!src) dmg = G.survive.soften(c, dmg); else if (src.team === 'enemy') dmg *= 0.75; dmg = G.gear.guard(c, dmg, src); if (c === G.player && dmg > 0) dmg = G.home.guard(c, dmg); if (!(dmg > 0)) return; c.hurtT = G.time; }
     c.hp -= dmg; c.flash = 0.1; c.lastSrc = src;
     if (src && src.pos && dmg > 2) { const a = Math.atan2(c.pos.x - src.pos.x, c.pos.z - src.pos.z) - c.yaw, f = Math.min(6, 1.5 + dmg * 0.12); c.flv.x += Math.sin(a) * f; c.flv.z += Math.cos(a) * f; }
     if (c === G.player) { G.ui.hurt(dmg); G.fx.shake(Math.min(0.35, dmg / 70)); }
