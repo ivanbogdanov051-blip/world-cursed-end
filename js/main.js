@@ -7,14 +7,14 @@
   const SKINS = [0xe0ac8a, 0xc68e6a, 0x8d5a3b, 0xf0d0b0, 0x6b4430];
 
   try {
-    const f = JSON.parse(localStorage.getItem('wce_found') || '[]'); for (const i of f) Gm.found.add(i);
-    const s = JSON.parse(localStorage.getItem('wce_seen') || '[]'); Gm._seen = s;
+    const f = JSON.parse(G.store.get('wce_found') || '[]'); for (const i of f) Gm.found.add(i);
+    const s = JSON.parse(G.store.get('wce_seen') || '[]'); Gm._seen = s;
   } catch (e) { }
-  try { Gm.fp = localStorage.getItem('wce_fp') === '1'; } catch (e) { }
+  Gm.fp = G.store.get('wce_fp') === '1';
   let saveT = 0;
   Gm.discover = id => { if (!Gm.found.has(id)) { Gm.found.add(id); saveT = 1; } };
   Gm.saveSeen = now => { saveT = 1; if (now) persist(); };
-  function persist() { try { localStorage.setItem('wce_found', JSON.stringify([...Gm.found])); localStorage.setItem('wce_seen', JSON.stringify([...G.chaos.seen])); } catch (e) { } }
+  function persist() { G.store.set('wce_found', JSON.stringify([...Gm.found])); G.store.set('wce_seen', JSON.stringify([...G.chaos.seen])); }
   Gm.addScore = n => { Gm.score += n * Math.max(1, G.chaos.active.length); };
 
   function buildWorld(seed) {
@@ -29,7 +29,7 @@
   const paint = () => new Promise(r => { let d = 0; const f = () => { if (!d) { d = 1; r(); } }; requestAnimationFrame(() => setTimeout(f, 0)); setTimeout(f, 120); });
   async function boot() {
     const step = async (k, text, fn) => { LOAD.set(k, text); await paint(); fn(); };
-    await step(0.48, 'Starting the engine', () => { G.initRenderer(); G.initInput(); });
+    await step(0.48, 'Starting the engine', () => { G.initRenderer(); if (G.soft) document.body.classList.add('still'); G.initInput(); });
     await step(0.55, 'Mixing concrete and brick', () => { G.world.initMats(); G.phys.init(); });
     await step(0.64, 'Teaching zombies to walk', () => { G.fx.init(); G.chars.initRender(); });
     await step(0.7, 'Forging ' + G.items.count + ' items', () => { G.items.initRender(); G.ui.init(); G.life.init(); if (Gm._seen) for (const i of Gm._seen) G.chaos.seen.add(i); });
@@ -53,7 +53,7 @@
       if (p) { G.player.inv = p.inv; G.player.worn = p.worn; G.player.sel = p.sel; Gm.score = sc; G.home.unpack(hs); G.ui.death(false); G.ui.feed('Found the others. You are in their city now.'); }
     } else if (!playing) begin();
     if (w) G.net.applyWelcome(w);
-    if (!playing) G.ui.feed(w ? 'You joined ' + (n => n + (n === 1 ? ' other player' : ' other players'))(w.players.filter(p => !p.bot).length) : offline ? 'No connection. Others appear as soon as you are online.' : 'Nobody else is here yet. Everyone who presses Play lands in this city.');
+    if (!playing) G.ui.feed(w ? 'You joined ' + (n => n + (n === 1 ? ' other player' : ' other players'))(w.players.filter(p => !p.bot && p.id !== G.net.myId).length) : offline ? 'No connection. Others appear as soon as you are online.' : G.arena ? 'Nobody else is here yet. Whoever comes into your room appears in this city.' : 'Nobody else is here yet. Everyone who presses Play lands in this city.');
     G.ui.room();
   };
   function begin(moved) {
@@ -64,7 +64,7 @@
     Gm.state = 'play'; G.state = 'play';
     G.chaos.timer = 20;
     G.ui.hideMenu(); if (moved) return;
-    G.ui.chat('Tip', G.isMobile ? 'Left thumb moves, right thumb looks. Chaos hits every 30 seconds and stacks up.' : 'Click to aim with the mouse. Chaos hits every 30 seconds and stacks up. Press I for the item index.', '#ffd166');
+    G.ui.chat('Tip', G.isMobile ? 'Left thumb moves, right thumb looks. Chaos hits every 30 seconds and stacks up.' : G.input.free ? 'Move the mouse to look around. Keep it at the left or right edge to go on turning. Chaos hits every 30 seconds and stacks up. Press I for the item index.' : 'Click to aim with the mouse. Chaos hits every 30 seconds and stacks up. Press I for the item index.', '#ffd166');
     G.ui.chat('Tip', 'Players with a BOT tag read the chat. Try: team up, follow me, attack Rex, dance.', '#ffd166');
     G.ui.chat('Tip', (G.isMobile ? 'Tap HOUSE' : 'Press M') + ' inside an empty building to make it your house. Sell loot at the old shop, the $ on the map. If you die, you drop everything.', '#ffd166');
     G.ui.chat('Tip', 'Jetpacks, boots, coats and helmets can be worn: ' + (G.isMobile ? 'tap WEAR while you hold one. GEAR shows' : 'press P while you hold one. P also shows') + ' what you wear. Your progress is saved by itself.', '#ffd166');
@@ -94,8 +94,8 @@
   }
   Gm.emote = i => { if (G.player && !G.player.dead) { const p = G.player; if (p.emote === i) p.emote = -1; else G.chars.startEmote(p, i); } }; // pick the same one again to stop
   Gm.doAct = k => { const p = G.player; if (!p || p.dead || p.rag || p.climb) return; p.yaw = Gm.camYaw; G.chars.act(p, k); };
-  Gm.toggleView = () => { Gm.fp = !Gm.fp; try { localStorage.setItem('wce_fp', Gm.fp ? '1' : '0'); } catch (e) { } G.ui.feed(Gm.fp ? 'First person view' : 'Third person view'); };
-  Gm.sendChat = t => { G.ui.chat(Gm.name, t, '#' + G.player.col[1].getHexString()); G.net.chat(t); G.sfx('chat', null, 0.5); };
+  Gm.toggleView = () => { Gm.fp = !Gm.fp; G.store.set('wce_fp', Gm.fp ? '1' : '0'); G.ui.feed(Gm.fp ? 'First person view' : 'Third person view'); };
+  Gm.sendChat = t => { t = G.safe.text(t); G.ui.chat(Gm.name, t, '#' + G.player.col[1].getHexString()); G.net.chat(t); G.sfx('chat', null, 0.5); };
   Gm.gift = id => { const p = G.player; if (p) G.world.tossPickup(id, p.pos.clone().add(new V(Math.sin(p.yaw) * 0.6, 1, Math.cos(p.yaw) * 0.6)), p.yaw, 1.6); };
   Gm.recoil = a => { Gm.recoilV += a; };
 
@@ -193,7 +193,7 @@
     Gm.nearCar = !p.dead && !p.rag && !p.climb && !Gm.nearPk ? G.phys.nearCar(p) : null;
     if (I.just('KeyE') && Gm.nearCar) { G.phys.enterCar(p, Gm.nearCar); Gm.lookT = 0; }
     else if (I.just('KeyE') && Gm.nearPk) {
-      const pk = Gm.nearPk; pk.act = false; G.home.took(pk); G.look.grab(pk, p);
+      const pk = Gm.nearPk; pk.act = false; G.home.took(pk, true); G.look.grab(pk, p);
       const am = pk.am, slot = G.items.give(p, pk.item); p.sel = slot; if (am != null && G.items.ITEMS[pk.item].ammo) p.inv[slot].ammo = Math.min(am, G.items.ITEMS[pk.item].ammo); Gm.discover(pk.item);
       const itp = G.items.ITEMS[pk.item];
       G.sfx('pick', null, 0.7); G.fx.sparkle(pk.p, 0.5, G.items.RAR[itp.rar].c, 10);
@@ -230,6 +230,7 @@
     }
     const p = G.player;
     const sens = G.isMobile ? 0.0042 : 0.0022;
+    if (I.edge) I.edge(dt);
     if (!I.typing) { Gm.camYaw -= I.mdx * sens; Gm.camPitch -= I.mdy * sens; }
     Gm.camPitch += Gm.recoilV; Gm.recoilV *= Math.max(0, 1 - dt * 20); if (Gm.recoilV < 1e-4) Gm.recoilV = 0;
     Gm.camPitch = G.clamp(Gm.camPitch, -1.25, 1.2);
@@ -294,10 +295,12 @@
       pWas = avg;
     } else if (avg < 1 / 54 && ++pGood >= pNeed) { pGood = 0; if (shadowSkip > SKIP) shadowSkip = SKIP; else if (P.on && P.level < P.cap) P.level = P.level < 2 ? 2 : 3; else if (G.pr < top) G.setPixelRatio(Math.min(top, G.pr * 1.15)); }
   }
+  let drawMs = 60, drew = 0, drawAt = 0;
   function loop(now) {
     requestAnimationFrame(loop);
     if (G.isMobile && now - last < 10) return; // 60 pictures a second are plenty on a 120 Hz phone and keep it cool
-    let dt = (now - last) / 1000; last = now; tune(dt);
+    if (drew) { drew = 0; drawMs = G.lerp(drawMs, Math.min(1000, now - last), 0.3); } // G.soft: how long the processor was busy with the last picture
+    let dt = (now - last) / 1000; last = now; if (!G.soft) tune(dt);
     if (!(dt > 0)) dt = 0.016; dt = Math.min(dt, 0.05);
     G.rdt = dt; G.resetMods(); G.life.mods(G.mods); G.chaos.applyMods(G.mods);
     const m = G.mods, sdt = dt * m.timeScale;
@@ -319,10 +322,14 @@
     G.updateEnv(dt);
     const css = m.css.trim();
     if (css !== lastCss) { lastCss = css; G.renderer.domElement.style.filter = css || 'none'; }
+    // without a graphics chip the game goes on at full speed and draws when there is time for it, so that keys and touches get through
+    const draw = !G.soft || (Gm.state === 'play' && now - drawAt > Math.max(80, drawMs * 2)); if (draw) {
+    if (G.soft) { if (!drawAt) document.body.classList.remove('still'); drawAt = now; drew = 1; }
     G.chars.render(); G.phys.render(); G.items.render();
     const sm = G.renderer.shadowMap; sm.autoUpdate = false; if (frame++ % shadowSkip === 0) sm.needsUpdate = true; // shadows refresh every second or third frame
     G.world.cull();
     G.post.render();
+    }
     if (Gm.state === 'play') G.ui.update(dt);
     if (saveT > 0) { saveT -= dt; if (saveT <= 0) persist(); }
     G.input.endFrame();

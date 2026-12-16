@@ -6,7 +6,15 @@ window.G = window.G || {};
   const touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
   G.isMobile = touch && (matchMedia('(pointer:coarse)').matches || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
   G.quality = G.isMobile ? 0 : 1;
-  try { const q = localStorage.getItem('wce_q'); if (q !== null) G.quality = +q; } catch (e) { }
+  { const q = G.store.get('wce_q'); if (q !== null) G.quality = +q; }
+  // No graphics chip at all (missing driver, virtual machine, remote desktop): the processor has to draw every dot, so there are few of them and no effects.
+  G.soft = (() => {
+    try {
+      const g = document.createElement('canvas').getContext('webgl'), e = g.getExtension('WEBGL_debug_renderer_info'), n = String(g.getParameter(e ? e.UNMASKED_RENDERER_WEBGL : g.RENDERER));
+      const x = g.getExtension('WEBGL_lose_context'); if (x) x.loseContext(); return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(n);
+    } catch (e) { return false; }
+  })();
+  if (G.soft) G.quality = 0;
 
   G.mulberry = seed => { let a = seed >>> 0; return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; };
   G.rr = (a, b) => a + (b - a) * Math.random();
@@ -42,6 +50,17 @@ window.G = window.G || {};
     const C = THREE.ShaderChunk, rep = (k, a, b) => { if (!C[k].includes(a)) console.warn('cheapLight: ' + k); C[k] = C[k].replace(a, b); };
     rep('lights_fragment_begin', '\t\tRE_Direct( directLight, geometry, material, reflectedLight );', '\t\tif ( directLight.visible ) RE_Direct( directLight, geometry, material, reflectedLight );'); // the first one is the point light loop
     if (hi) return;
+    if (G.soft) { // only how far a surface faces the light
+      for (const k of ['iridescence_fragment', 'cube_uv_reflection_fragment', 'envmap_common_pars_fragment', 'envmap_physical_pars_fragment', 'transmission_pars_fragment', 'transmission_fragment', 'shadowmap_pars_fragment', 'clearcoat_pars_fragment', 'iridescence_pars_fragment']) C[k] = '';
+      C.bsdfs = 'vec3 BRDF_Lambert( const in vec3 c ) { return RECIPROCAL_PI * c; }';
+      C.lights_physical_fragment = 'PhysicalMaterial material; material.diffuseColor = diffuseColor.rgb * ( 1.0 - metalnessFactor * 0.6 );';
+      C.lights_physical_pars_fragment = `struct PhysicalMaterial { vec3 diffuseColor; };
+void softDirect( const in IncidentLight l, const in GeometricContext g, const in PhysicalMaterial m, inout ReflectedLight r ) { r.directDiffuse += saturate( dot( g.normal, l.direction ) ) * l.color * BRDF_Lambert( m.diffuseColor ); }
+void softIndirect( const in vec3 i, const in GeometricContext g, const in PhysicalMaterial m, inout ReflectedLight r ) { r.indirectDiffuse += i * BRDF_Lambert( m.diffuseColor ); }
+#define RE_Direct softDirect
+#define RE_IndirectDiffuse softIndirect`;
+      return;
+    }
     rep('lights_physical_pars_fragment', 'reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction', 'if ( material.roughness < 0.6 && dotNL > 0.0 ) reflectedLight.directSpecular += irradiance * BRDF_GGX( directLight.direction');
     C.lights_fragment_maps += `
 #if defined( RE_IndirectSpecular ) && defined( STANDARD ) && NUM_HEMI_LIGHTS > 0
@@ -78,12 +97,13 @@ window.G = window.G || {};
     const r = new THREE.WebGLRenderer({ canvas, antialias: G.isMobile && !window.WebGL2RenderingContext, powerPreference: 'high-performance', stencil: false });
     G.vw = innerWidth; G.vh = innerHeight; // asking the browser for these every frame makes it lay out the page again
     const dpr = devicePixelRatio || 1, area = Math.max(1, innerWidth * innerHeight);
-    G.renderer = r; if (G.post) G.post.init(); const post = G.post && G.post.on;
+    G.renderer = r; if (G.post && !G.soft) G.post.init(); const post = G.post && G.post.on;
     if (post) {
       // outPR: dots per point on the screen. basePR: how many of them are drawn freshly each frame, post.js fills in the rest from the frames before.
       G.outPR = G.isMobile ? Math.min(dpr, 1.75, Math.max(1, Math.sqrt(2.2e6 / area))) : Math.min(dpr, hi ? 1.25 : 1);
       G.basePR = G.isMobile ? Math.min(G.outPR, hi ? 1.3 : 1.15, Math.max(0.9, Math.sqrt(1.1e6 / area))) : Math.min(G.outPR, hi ? 1 : 0.85);
     } else G.outPR = G.basePR = G.isMobile ? Math.min(dpr, 1.6, Math.max(1, Math.sqrt(2.2e6 / area))) : Math.min(dpr, 1.15);
+    if (G.soft) G.outPR = G.basePR = Math.min(dpr, Math.sqrt(6e4 / area));
     G.pr = G.basePR;
     r.setPixelRatio(G.outPR);
     r.setSize(innerWidth, innerHeight);
@@ -123,7 +143,7 @@ window.G = window.G || {};
           c+=sunCol*(pow(s,8.0)*0.10+pow(s,90.0)*0.35)*(1.0-night*0.85)*disc;
           float dsc=mix(smoothstep(0.9992,0.9996,s)*22.0, smoothstep(0.9988,0.9991,s)*2.4*(0.75+0.25*vn(d.xy*90.0)), step(0.5,night));
           float cl=0.0; 
-          if(d.y>0.015){ vec2 p=d.xz/(d.y+0.14)*1.25+vec2(tm*0.006,tm*0.003); float n=fbm(p), th=mix(0.72,0.24,cover);
+          if(d.y>${G.soft ? '2.0' : '0.015'}){ vec2 p=d.xz/(d.y+0.14)*1.25+vec2(tm*0.006,tm*0.003); float n=fbm(p), th=mix(0.72,0.24,cover);
             cl=smoothstep(th,th+0.26,n)*smoothstep(0.015,0.16,d.y);
             float l=clamp((n-fb2(p+normalize(sunDir.xz+0.001)*0.16))*2.6+0.55,0.0,1.0);
             vec3 lit=mix(hor*0.55+top*0.12, sunCol*mix(1.15,0.10,night)+hor*0.25, l); lit=mix(lit,hor*0.6,smoothstep(0.6,1.0,cover)*0.75);
@@ -162,6 +182,7 @@ window.G = window.G || {};
   const warm = [], A1 = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
   const keep = [[THREE.MeshBasicMaterial, A1], [THREE.MeshBasicMaterial, {}], [THREE.MeshBasicMaterial, { transparent: true, opacity: 0.9 }], [THREE.MeshStandardMaterial, {}], [THREE.MeshStandardMaterial, { flatShading: true }], [THREE.MeshStandardMaterial, { transparent: true, opacity: 0.85 }]];
   G.warmUp = function () {
+    if (G.soft) return G.survive.init(); // without a graphics chip this takes many seconds: there, every surface is prepared when it is first needed
     const undo = [], g0 = new THREE.BoxGeometry(1, 1, 1); G.survive.init();
     // the kinds of surface that disasters and gadgets make later on; kept so that the prepared versions are not thrown away
     const kinds = keep.map(([T, o]) => new THREE.Mesh(g0, new T(o))); warm.push(...kinds); for (const k of kinds) { k.castShadow = k.receiveShadow = false; G.scene.add(k); }
@@ -350,7 +371,7 @@ window.G = window.G || {};
   };
 
   // ---------- input ----------
-  const I = G.input = { keys: {}, pressed: new Set(), mdx: 0, mdy: 0, fire: false, fireJust: false, aim: false, locked: false, joy: { x: 0, y: 0 }, typing: false, wheel: 0, tJump: false, tJumpJust: false };
+  const I = G.input = { keys: {}, pressed: new Set(), mdx: 0, mdy: 0, fire: false, fireJust: false, aim: false, locked: false, joy: { x: 0, y: 0 }, typing: false, free: !!G.arena, wheel: 0, tJump: false, tJumpJust: false };
   I.just = c => I.pressed.has(c);
   I.endFrame = () => { I.pressed.clear(); I.mdx = 0; I.mdy = 0; I.wheel = 0; I.fireJust = false; I.tJumpJust = false; };
   G.initInput = function () {
@@ -367,14 +388,19 @@ window.G = window.G || {};
     cv.addEventListener('mousedown', e => {
       if (G.isMobile) return;
       G.initAudio();
-      if (G.state === 'play' && !I.locked && !G.ui.anyPanel()) { try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => { }); } catch (er) { } return; }
+      if (I.free && (G.state !== 'play' || G.ui.anyPanel())) return;
+      if (G.state === 'play' && !I.locked && !I.free && !G.ui.anyPanel()) { try { const p = cv.requestPointerLock(); if (p && p.catch) p.catch(() => { }); } catch (er) { } return; }
       if (e.button === 0) { I.fire = true; I.fireJust = true; }
       if (e.button === 2) I.aim = true;
     });
     addEventListener('mouseup', e => { if (e.button === 0) I.fire = false; if (e.button === 2) I.aim = false; });
-    addEventListener('mousemove', e => { if (I.locked) { I.mdx += e.movementX || 0; I.mdy += e.movementY || 0; } });
+    // free: the page may not catch the mouse (IU Arena). Moving it looks around, and resting it near the left or right edge keeps turning.
+    const looking = () => I.locked || (I.free && !G.isMobile && G.state === 'play' && !G.ui.anyPanel()); let ex = 0.5;
+    addEventListener('mousemove', e => { ex = e.clientX / innerWidth; if (looking()) { I.mdx += e.movementX || 0; I.mdy += e.movementY || 0; } });
+    document.addEventListener('mouseleave', () => { ex = 0.5; });
+    I.edge = dt => { if (!I.free || I.locked || !looking()) return; const k = ex < 0.12 ? (ex - 0.12) / 0.12 : ex > 0.88 ? (ex - 0.88) / 0.12 : 0; I.mdx += k * 1100 * dt; };
     addEventListener('contextmenu', e => e.preventDefault());
-    addEventListener('wheel', e => { if (I.locked) I.wheel += Math.sign(e.deltaY); }, { passive: true });
+    addEventListener('wheel', e => { if (looking()) I.wheel += Math.sign(e.deltaY); }, { passive: true });
     document.addEventListener('pointerlockchange', () => { I.locked = document.pointerLockElement === cv; if (!I.locked) { I.fire = false; I.aim = false; } });
   };
 })(window.G);

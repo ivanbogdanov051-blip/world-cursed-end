@@ -19,6 +19,7 @@
 <style>
 :root{--bg:#160a0c;--panel:rgba(22,10,12,.82);--ink:#f4ece2;--dim:#b9aca0;--acc:#ff5a36;--acc2:#ffd166;--good:#7be495;--bad:#ff4d4d;color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+:root{--pic:url(icons/loading.webp)}
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:15px/1.4 Inter,system-ui,sans-serif;user-select:none;-webkit-user-select:none}
 canvas#c{position:fixed;inset:0;width:100%;height:100%;display:block}canvas#c,#load,#hud *,#touch *{touch-action:none}
 button{font:600 15px Inter,system-ui,sans-serif;color:var(--ink);background:#3a1d1f;border:1px solid #6b3a34;border-radius:10px;padding:10px 16px;min-height:44px;cursor:pointer}
@@ -34,7 +35,8 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 /* loading screen */
 #load{position:fixed;inset:0;z-index:50;background:#160a0c;overflow:hidden;transition:opacity .6s;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;text-align:center;padding:0 24px max(34px,env(safe-area-inset-bottom))}
 #load.out{opacity:0;pointer-events:none}
-#load:before{content:"";position:absolute;inset:-3%;background:url(icons/loading.webp) 56% 40%/cover no-repeat;animation:ldz 24s ease-in-out infinite alternate}
+.still #c{visibility:hidden}.still #menu:before{content:"";position:fixed;inset:0;z-index:-1;background:var(--pic) 56% 40%/cover no-repeat}
+#load:before{content:"";position:absolute;inset:-3%;background:var(--pic) 56% 40%/cover no-repeat;animation:ldz 24s ease-in-out infinite alternate}
 #load:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(22,6,10,.1) 35%,rgba(22,6,10,.55) 65%,rgba(22,6,10,.96))}
 @keyframes ldz{from{transform:scale(1)}to{transform:scale(1.07) translateY(1%)}}
 #load>*{position:relative;z-index:1;width:min(560px,100%)}
@@ -211,7 +213,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
     go(); hintT = setInterval(go, 4000);
   }
   hint();
-  document.addEventListener('load', function (e) { if (e.target.tagName === 'SCRIPT' && n < 31) { n++; L.set(0.45 * n / 31); } }, true);
+  document.addEventListener('load', function (e) { if (e.target.tagName === 'SCRIPT' && n < 33) { n++; L.set(0.45 * n / 33); } }, true);
   document.addEventListener('error', function (e) { if (e.target.tagName === 'SCRIPT') { L.set = function () { }; L.fail('A game file did not load. Check your connection and reload the page.'); } }, true);
 })();
 </script>
@@ -265,7 +267,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
     <input id="nm" maxlength="16" placeholder="Survivor">
     <label>Your colour</label>
     <div class="pickrow"><div id="cols"><input type="color" id="colpick" title="Any colour" aria-label="Pick any colour"></div><div id="preview" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
-    <div class="row" style="margin-top:18px"><button class="pri" id="bplay" style="flex-basis:100%">Play free for all</button></div>
+    <div class="row" style="margin-top:18px"><button class="pri" id="bplay" data-iu-start style="flex-basis:100%">Play free for all</button></div>
     <div class="row"><button id="bsolo">Play alone</button><button id="bq">Graphics: High</button></div>
     <div id="saved" hidden><p class="sub" id="savedt" style="margin:14px 0 8px"></p><div class="row"><button id="bstarter"></button><button id="bwipe"></button></div></div>
     <div class="row" id="inst" hidden><button id="binst">Install game</button><p id="insttip" class="sub" style="margin:0;flex-basis:100%" hidden>Tap the Share button, then Add to Home Screen.</p></div>
@@ -297,6 +299,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 
 <script src="lib/three.min.js"></script>
 <script src="lib/peerjs.min.js"></script>
+<script src="js/store.js"></script>
 <script src="js/textures.js"></script>
 <script src="js/core.js"></script>
 <script src="js/post.js"></script>
@@ -322,6 +325,7 @@ h1,h2,h3{font-family:"Chakra Petch",Inter,sans-serif;margin:0;line-height:1.05}
 <script src="js/life.js"></script>
 <script src="js/chaos.js"></script>
 <script src="js/net.js"></script>
+<script src="js/peer.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/teleport.js"></script>
 <script src="js/main.js"></script>

@@ -241,7 +241,7 @@
     const b = W.buildings[id], old = E.homes.get(id); if (!b) return; if (!m) { if (old) { undress(old); E.homes.delete(id); b.home = null; if (b._dc) b._dc.dead = true; } flush(); return; }
     const h = old || { parts: [], cols: [], door: null, plate: null, gone: 0, ang: 0, want: 0 }, was = old ? old.dh : 0; Object.assign(h, m); E.homes.set(id, h); b.home = h;
     if (fx === 'fix') W.repair(b);
-    if (sigOf(h) !== h.sig) dress(h);
+    if (sigOf(h) !== h.sig) dress(h); if (me() && h.o === me().id) G.save.touch();
     if (old && h.o === (me() && me().id) && h.dh < was && !(E.warnT > G.time)) { E.warnT = G.time + 9; feed(h.dh > 0 ? 'Someone is attacking the door of your house!' : 'Your door is broken!'); G.sfx('alarm', null, 0.6); }
     const c = at(b, 0, half(b)[1], 1.5); if (fx === 'up' || fx === 'claim') { G.fx.sparkle(c, 2, h.c, 40); G.sfx('good', c, 0.8); } else if (fx === 'fix') G.sfx('good', c, 0.8); else if (fx === 'hit' && h.dh <= 0 && was > 0) { G.sfx('crumble', c, 1); G.fx.dust(c, 10, 1.5); }
   }
@@ -249,7 +249,10 @@
   E.list = () => [...E.homes.values()].map(pack);
   function share(h, fx) { const m = { t: 'hs', b: h.b, h: pack(h), x: fx }; G.net.send(m); setHome(h.b, clean(m.h), fx); }
   const N = () => G.net, runs = () => N().mode !== 'client';
-  const ask = q => { q.t = 'hq'; if (runs()) serve(me().id, q); else { q.to = N().hostId; N().send(q); } };
+  // While the line to a shared city is cut, its houses stay as they are: what was paid or put in comes straight back.
+  const ask = q => {
+    if (N().lost) { if (q.$ > 0) E.cash += q.$; if (q.op === 'put') receive(q.it); if (q.op !== 'hit' && (q.op !== 'fix' || q.$)) feed('No connection. Houses and chests work again when it is back.'); return; }
+    q.t = 'hq'; if (runs()) serve(me().id, q); else { q.to = N().hostId; N().send(q); } };
   const tell = (id, m) => { m.t = 'hn'; if (id === me().id) E.note(m); else { m.to = id; N().send(m); } };
   // only runs on the computer that keeps the city
   const serve = E.serve = function (id, q) {
@@ -259,6 +262,7 @@
       case 'claim': case 'bring': {
         const bring = q.op === 'bring' && clean(q.h); if (!b.alive || b.shop) return; if (h) return own ? 0 : no('This house belongs to ' + h.n); if (E.of(id)) return no('You already have a house');
         if ((!bring || q.here) && C.list.some(c => c.team === 'player' && c.id !== id && c !== (id === me().id ? me() : null) && !c.dead && inside(b, c.pos))) return no('Someone is inside. Only an empty house can be claimed.');
+        if (bring && q.was) bring.box = settle(String(q.was), bring.box);
         share(Object.assign(bring || { up: Object.fromEntries(Object.keys(UP).map(k => [k, 0])), dh: 0, box: [[], [], []] }, { b: b.id, o: id, n: who.name, c: who.col }), 'claim'); break;
       }
       case 'leave': if (own) release(h, !q.w); break;
@@ -273,8 +277,15 @@
   function release(h, spill) { // the owner gave it up and the chests spill out, or left the city: then everything is saved on the owner's device
     const b = W.buildings[h.b], s = spots(h).c, L = h.box.flat(); if (spill && L.length) E.spill((s[0] ? s[0].p : at(b, 0, 0)).clone().setY(1), L, 0); N().send({ t: 'hs', b: h.b, h: null }); setHome(h.b, null);
   }
+  // Somebody left the room: their house goes with them at once. What was in the chests is remembered for a while, because a
+  // thief may have been faster than the bad news: whatever is gone by then stays gone when the owner comes back.
+  const ledger = new Map();
+  E.left = id => { const h = E.of(id); if (!h) return; ledger.set(id, h.box.flat().map(s => s[0])); if (ledger.size > 16) ledger.delete(ledger.keys().next().value); if (runs()) release(h); };
+  E.orphans = here => { for (const h of [...E.homes.values()]) if (!here(h.o)) E.left(h.o); };
+  function settle(was, box) { const have = ledger.get(was); if (!have) return box; ledger.delete(was); return box.map(x => x.filter(s => { const i = have.indexOf(s[0]); if (i < 0) return false; have.splice(i, 1); return true; })); }
+  E.offline = () => { for (const h of [...E.homes.values()]) if (h.o !== me().id) setHome(h.b, null); };
   // a message only for me: text, money back, or an item
-  E.note = function (m) { if (m.$ > 0) E.cash += Math.min(1e5, m.$); const s = slotOk(m.it); if (s) receive(s); if (m.m) feed(String(m.m).slice(0, 80)); if (m.a) G.sfx('alarm', null, 0.7); };
+  E.note = function (m) { if (m.$ > 0) E.cash += Math.min(1e5, m.$); const s = slotOk(m.it); if (s) receive(s); if (m.m) feed(String(m.m).slice(0, 80)); if (m.a) G.sfx('alarm', null, 0.7); G.save.touch(); };
   function receive(s) { const p = me(), i = It.give(p, s[0]), it = It.ITEMS[s[0]]; if (it.ammo && p.inv[i]) p.inv[i].ammo = Math.min(it.ammo, s[1]); G.game.discover(s[0]); return i; }
 
   // ---------- doors ----------
@@ -318,23 +329,34 @@
   E.spill = function (p, items, cash, f) { // items [id, ammo]
     if (!items.length && !(cash > 0)) return; const m = { t: 'dr', k: (me() ? me().id.slice(-6) : 'x') + (nDrop++) + Math.floor(Math.random() * 1e4), p: [p.x, p.y, p.z].map(x => Math.round(x * 100) / 100), i: items.slice(0, 30), c: Math.round(cash) }; if (f) m.f = f; N().send(m); E.dropped(m);
   };
+  // every drop and every find counts once, also when the message comes twice or in the wrong order
+  const known = new Set(), taken = new Set(), claims = new Map(), note = (s, x) => { s.add(x); if (s.size > 2000) s.delete(s.values().next().value); };
   E.dropped = function (m) {
-    const p = new V(m.p[0], Math.max(0.7, m.p[1]), m.p[2]), k = String(m.k).slice(0, 24), L = (Array.isArray(m.i) ? m.i : []).slice(0, 30).map(slotOk).filter(Boolean), c = G.clamp(+m.c || 0, 0, 1e6);
-    L.forEach((s, i) => { const pk = W.tossPickup(s[0], p, i / L.length * TAU + 0.4, 1.2 + (i % 3) * 0.7); if (pk) { pk.nid = k + ':' + i; pk.am = s[1]; E.drops.push({ pk, n: pk.nid, t: 240 }); } });
-    if (c > 0) E.piles.push({ n: k + ':c', p: p.clone(), v: 3, c, t: 240, a: Math.random() * 6 });
+    const p = new V(m.p[0], Math.max(0.7, m.p[1]), m.p[2]), k = String(m.k).slice(0, 24); if (known.has(k)) return; note(known, k);
+    const L = (Array.isArray(m.i) ? m.i : []).slice(0, 30).map(slotOk).filter(Boolean), c = G.clamp(+m.c || 0, 0, 1e6);
+    L.forEach((s, i) => { if (taken.has(k + ':' + i)) return; const pk = W.tossPickup(s[0], p, i / L.length * TAU + 0.4, 1.2 + (i % 3) * 0.7); if (pk) { pk.nid = k + ':' + i; pk.am = s[1]; E.drops.push({ pk, n: pk.nid, t: 240 }); } });
+    if (c > 0 && !taken.has(k + ':c')) E.piles.push({ n: k + ':c', p: p.clone(), v: 3, c, t: 240, a: Math.random() * 6 });
   };
-  E.gone = function (n) { for (const d of E.drops) if (d.n === n && d.pk.nid === n) d.pk.act = false; const i = E.piles.findIndex(q => q.n === n); if (i >= 0) E.piles.splice(i, 1); };
-  E.took = pk => { if (pk.nid) { N().send({ t: 'dt', n: pk.nid }); pk.nid = null; } };
+  // I took it. Should somebody else have taken the same thing in the same moment, the lower id keeps it and the other one gives it up.
+  const took = (n, undo) => { note(taken, n); N().send({ t: 'dt', n }); claims.set(n, { t: G.time, undo }); if (claims.size > 60) claims.delete(claims.keys().next().value); };
+  E.gone = function (n, from) {
+    n = String(n).slice(0, 32); note(taken, n); const q = claims.get(n); if (q && from && from < me().id && G.time - q.t < 5) { claims.delete(n); q.undo(); G.save.touch(); }
+    for (const d of E.drops) if (d.n === n && d.pk.nid === n) d.pk.act = false; const i = E.piles.findIndex(q => q.n === n); if (i >= 0) E.piles.splice(i, 1); };
+  E.took = (pk, mine) => {
+    if (pk.nid) { const id = pk.item; took(pk.nid, () => { const s = mine && me().inv.filter(s => s.id === id).pop(); if (s) { It.removeSlot(me(), s); feed('Somebody else was quicker'); } }); pk.nid = null; }
+    if (mine) G.save.touch();
+  };
+  const cashTaken = q => took(q.n, () => { E.cash = Math.max(0, E.cash - q.c); feed('Somebody else was quicker'); });
   // put one item on the ground for everybody
-  E.toss = function (c, s, sp) { const p = c.pts[6]; E.spill(new V(p.x + Math.sin(c.yaw) * sp * 0.35, p.y, p.z + Math.cos(c.yaw) * sp * 0.35), [[s.id, s.ammo]], 0, c.bot ? c.id : undefined); };
-  E.die = function (p) { const L = p.inv.concat(G.gear.list(p)), h = mine(), kept = h && W.buildings[h.b].alive ? Math.floor(E.cash * SAFE[h.up.v]) : 0, c = E.cash - kept, best = L.slice().sort((x, y) => It.ITEMS[y.id].rar - It.ITEMS[x.id].rar || worth(y.id, y.ammo) - worth(x.id, x.ammo)).slice(0, KEEP[perk('is')]), lost = L.filter(s => !best.includes(s)), n = lost.length; p.worn = {}; E.spill(p.pts[1], lost.map(s => [s.id, Math.max(0, s.ammo | 0)]), c); p.inv.length = 0; p.inv.push(...best); p.sel = 0; fedT = 0; E.cash = kept; E.close(); return (n || c >= 1 ? ' You dropped ' + [n ? n + (n === 1 ? ' item' : ' items') : '', c >= 1 ? money(c) : ''].filter(Boolean).join(' and ') + '.' : '') + (kept ? ' Your safe kept ' + money(kept) + '.' : '') + (best.length ? ' You still have ' + (best.length === 1 ? It.ITEMS[best[0].id].name : 'your ' + best.length + ' best items') + '.' : ''); };
+  E.toss = function (c, s, sp) { if (c === me()) G.save.touch(); const p = c.pts[6]; E.spill(new V(p.x + Math.sin(c.yaw) * sp * 0.35, p.y, p.z + Math.cos(c.yaw) * sp * 0.35), [[s.id, s.ammo]], 0, c.bot ? c.id : undefined); };
+  E.die = function (p) { const L = p.inv.concat(G.gear.list(p)), h = mine(), kept = h && W.buildings[h.b].alive ? Math.floor(E.cash * SAFE[h.up.v]) : 0, c = E.cash - kept, best = L.slice().sort((x, y) => It.ITEMS[y.id].rar - It.ITEMS[x.id].rar || worth(y.id, y.ammo) - worth(x.id, x.ammo)).slice(0, KEEP[perk('is')]), lost = L.filter(s => !best.includes(s)), n = lost.length; p.worn = {}; E.spill(p.pts[1], lost.map(s => [s.id, Math.max(0, s.ammo | 0)]), c); p.inv.length = 0; p.inv.push(...best); p.sel = 0; fedT = 0; E.cash = kept; E.close(); G.save.touch(); return (n || c >= 1 ? ' You dropped ' + [n ? n + (n === 1 ? ' item' : ' items') : '', c >= 1 ? money(c) : ''].filter(Boolean).join(' and ') + '.' : '') + (kept ? ' Your safe kept ' + money(kept) + '.' : '') + (best.length ? ' You still have ' + (best.length === 1 ? It.ITEMS[best[0].id].name : 'your ' + best.length + ' best items') + '.' : ''); };
   E.botDied = function (c) { const L = c.inv.slice().sort((a, b) => It.ITEMS[b.id].rar - It.ITEMS[a.id].rar).slice(0, 2).map(s => [s.id, s.ammo]); E.spill(c.pts[1], L, 30 + Math.floor(Math.random() * 90), c.id); c.inv.length = 0; c.worn = {}; };
   function drops(dt) {
     for (let i = E.drops.length - 1; i >= 0; i--) { const d = E.drops[i]; d.t -= dt; if (d.pk.nid !== d.n || !d.pk.act) E.drops.splice(i, 1); else if (d.t <= 0) { d.pk.act = false; E.drops.splice(i, 1); } }
     const p = me(); let n = 0;
     for (let i = E.piles.length - 1; i >= 0; i--) {
       const q = E.piles[i]; q.t -= dt; if (q.t <= 0) { E.piles.splice(i, 1); continue; } q.v -= 14 * dt; q.p.y = Math.max(0.25, q.p.y + q.v * dt); if (q.p.y > 0.3 && q.v < 0 && W.sphereCollide(_o.copy(q.p), 0.2, null)) { q.p.y -= q.v * dt; q.v = 0; }
-      if (q.t < 238.8 && !p.dead && !p.car && Math.hypot(p.pos.x - q.p.x, p.pos.z - q.p.z) < 1.7 && Math.abs(p.pos.y - q.p.y) < 2.2) { E.piles.splice(i, 1); N().send({ t: 'dt', n: q.n }); E.earn(q.c, 'picked up'); G.sfx('pick', null, 0.9, 1.4); G.fx.sparkle(q.p, 0.6, 0x7be495, 16); continue; }
+      if (q.t < 238.8 && !p.dead && !p.car && Math.hypot(p.pos.x - q.p.x, p.pos.z - q.p.z) < 1.7 && Math.abs(p.pos.y - q.p.y) < 2.2) { E.piles.splice(i, 1); cashTaken(q); E.earn(q.c, 'picked up'); G.sfx('pick', null, 0.9, 1.4); G.fx.sparkle(q.p, 0.6, 0x7be495, 16); continue; }
       const l = q.c > 600 ? 4 : q.c > 200 ? 3 : q.c > 60 ? 2 : 1; for (let k = 0; k < l && n < 120; k++) { _q.setFromAxisAngle(G.UP, q.a + k * 1.1); pile.setMatrixAt(n++, _m.compose(_p.set(q.p.x, q.p.y - 0.14 + k * 0.11, q.p.z), _q, _s.set(0.44, 0.1, 0.24))); }
       if (Math.random() < dt * 3) G.fx.glint(q.p, _c.set(0x7be495));
     }
@@ -393,7 +415,7 @@
   E.forget = function () { const h = me() && mine(); E.saved = null; if (h) ask({ op: 'leave', b: h.b, w: 1 }); };
   E.unpack = function (k) { if (!k) return; E.saved = k; feed('This is a different city. Walk into an empty building to put your house there.'); };
   E.sync = function (list) { // what the running city says, when I join it
-    const old = mine(), keep = old && pack(old); for (const id of [...E.homes.keys()]) setHome(id, null); for (const m of Array.isArray(list) ? list.slice(0, 40) : []) { const h = clean(m); if (h) setHome(h.b, h); } if (keep && !mine()) ask({ op: 'bring', b: keep.b, h: keep });
+    const old = mine(), keep = old && pack(old); for (const id of [...E.homes.keys()]) setHome(id, null); for (const m of Array.isArray(list) ? list.slice(0, 40) : []) { const h = clean(m); if (h) setHome(h.b, h); } if (keep && !mine()) ask({ op: 'bring', b: keep.b, h: keep, was: N().was || me().id }); N().was = undefined;
   };
   E.renamed = (a, b) => { for (const h of E.homes.values()) if (h.o === a) h.o = b; };
 
@@ -502,7 +524,7 @@
     else if (k === 'car' && h) return bringCar(h);
     else if (k === 'melt' && h) melt(h, x | 0);
     else if (k === 'leave' && h) { if (!sure) sure = 1; else { sure = 0; ask({ op: 'leave', b: h.b }); } }
-    paint();
+    G.save.touch(); paint();
   }
   addEventListener('load', () => $('peco').addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b && !b.disabled) act(b.dataset.a); }));
 
@@ -610,7 +632,7 @@
         if (Math.hypot(o.pos.x - P.x, o.pos.z - P.z) > 32) { P.copy(o.pos); q.y = o.pos.y; } const x = _v.x - P.x, z = _v.z - P.z, l = Math.hypot(x, z), stop = g ? 0.5 : 0.25; let s = 0;
         if (l > stop) { s = Math.min(g ? 15 : Math.min(18, l * 4), (l - stop) / dt); P.x += x / l * s * dt; P.z += z / l * s * dt; } const w = s > 0.6 ? Math.atan2(x, z) : o.yaw; d.rotation.y += Math.atan2(Math.sin(w - d.rotation.y), Math.cos(w - d.rotation.y)) * Math.min(1, dt * 10);
         q.y = G.damp(q.y, o.onGround === false && o.pos.y > q.y ? q.y : o.pos.y, 9, dt); q.run += dt * Math.min(14, s * 2.5); P.y = q.y + (s > 0.6 ? Math.abs(Math.sin(q.run)) * 0.14 : 0); d.rotation.x = s > 0.6 ? Math.sin(q.run * 2) * 0.1 : 0;
-        if (q.pile && l < 0.9) { const i = E.piles.indexOf(q.pile); if (i >= 0) { E.piles.splice(i, 1); N().send({ t: 'dt', n: q.pile.n }); E.earn(q.pile.c, 'from your dog'); G.sfx('pick', null, 0.9, 1.4); } q.pile = null; }
+        if (q.pile && l < 0.9) { const i = E.piles.indexOf(q.pile); if (i >= 0) { E.piles.splice(i, 1); cashTaken(q.pile); E.earn(q.pile.c, 'from your dog'); G.sfx('pick', null, 0.9, 1.4); } q.pile = null; }
         else if (q.goal && l < 1.1 && !(q.bite > G.time)) { q.bite = G.time + 0.8; G.sfx('growl', P, 0.5, 1.8); G.fx.spark(q.goal.pts[1], 4, 0xffffff, 3); if (q.goal.kind !== 'remote') C.damage(q.goal, h.up.pe > 2 ? 30 : 15, o); }
       }
     }

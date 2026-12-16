@@ -6,8 +6,8 @@
   const START = ['Pistol', 'Rocket Launcher', 'Remote C4', 'Sledgehammer', 'Medkit'];
   let last = '', t = 0;
   const slot = q => { if (!Array.isArray(q) || !It.ITEMS[q[0]]) return null; const s = It.slot(q[0]), a = It.ITEMS[q[0]].ammo; if (a) s.ammo = G.clamp(q[1] | 0, 0, a); return s; }, pack = s => [s.id, Math.max(0, s.ammo | 0)];
-  S.read = function () { try { const d = JSON.parse(localStorage.getItem(KEY)); return d && d.v === 1 && Array.isArray(d.inv) ? d : null; } catch (e) { return null; } };
-  const put = d => { try { if (d) localStorage.setItem(KEY, JSON.stringify(d)); else localStorage.removeItem(KEY); } catch (e) { } };
+  S.read = function () { try { const d = JSON.parse(G.store.get(KEY)); return d && d.v === 1 && Array.isArray(d.inv) ? d : null; } catch (e) { return null; } };
+  const put = d => { if (d) G.store.set(KEY, JSON.stringify(d)); else G.store.del(KEY); };
   const kit = p => { p.inv.length = 0; p.sel = 0; for (const n of START) { const id = It.byName(n); It.give(p, id); G.game.discover(id); } };
   S.write = function () {
     const p = G.player; if (!p || G.game.state !== 'play') return;
@@ -22,6 +22,7 @@
     G.ui.feed('Welcome back. Your progress was loaded.');
     if (G.home.saved) G.ui.chat('Tip', 'Your house was saved. Walk into any empty building and ' + (G.isMobile ? 'tap HOUSE' : 'press M') + ' to put it there with all upgrades and chests.', '#ffd166');
   };
+  S.touch = () => { t = 1e9; }; // something changed hands: save with the next picture, so that leaving now neither doubles nor loses it
   S.update = function (dt) { t += dt; if (t > 3) { t = 0; S.write(); } };
   addEventListener('pagehide', S.write); document.addEventListener('visibilitychange', () => { if (document.hidden) S.write(); });
 
@@ -40,7 +41,7 @@
   let sure = '', sureT = null; const LABEL = { starter: 'Starter set instead of my items', wipe: 'Reset all progress' }, SURE = { starter: 'Tap again to delete your items', wipe: 'Tap again to delete everything' };
   S.menu = function () {
     const d = S.read(); $('saved').hidden = !d && !G.game.found.size; const n = d ? d.inv.length + (d.worn || []).length : 0, h = d && d.home;
-    $('savedt').textContent = d ? 'Saved on this device: ' + (n ? n + (n === 1 ? ' item' : ' items') : 'the starter set') + ', $' + Math.floor(+d.cash || 0).toLocaleString('en-US') + (h ? ' and your house' : '') + '.' : 'Saved on this device: your item index.';
+    $('savedt').textContent = d ? (G.arena ? 'Your saved progress: ' : 'Saved on this device: ') + (n ? n + (n === 1 ? ' item' : ' items') : 'the starter set') + ', $' + Math.floor(+d.cash || 0).toLocaleString('en-US') + (h ? ' and your house' : '') + '.' : (G.arena ? 'Your saved progress' : 'Saved on this device') + ': your item index.';
     $('bstarter').hidden = !n; for (const k of ['starter', 'wipe']) $('b' + k).textContent = sure === k ? SURE[k] : LABEL[k];
   };
   addEventListener('load', () => { for (const k of ['starter', 'wipe']) $('b' + k).onclick = () => { clearTimeout(sureT); if (sure === k) { sure = ''; S[k](); } else { sure = k; sureT = setTimeout(() => { sure = ''; S.menu(); }, 5000); } S.menu(); }; S.menu(); });

@@ -1,0 +1,18 @@
+{
+  "name": "world-cursed-end",
+  "private": true,
+  "description": "Browser 3D ragdoll city. The game itself needs no build: open index.html. The scripts below make and check the IU Arena version.",
+  "type": "commonjs",
+  "scripts": {
+    "build:arena": "node tools/build-arena.cjs",
+    "test:smoke": "node qa/iu-smoke.cjs",
+    "test:room": "node qa/iu-room.cjs",
+    "test:pages": "node qa/pages.cjs",
+    "test": "npm run build:arena && npm run test:smoke && npm run test:room && npm run test:pages"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "playwright": "1.66.0",
+    "three": "0.149.0"
+  }
+}

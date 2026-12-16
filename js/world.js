@@ -162,10 +162,11 @@
     const NOISE = 'float hh(vec2 p){vec3 q=fract(vec3(p.xyx)*0.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}\n' + (cheap ? 'uniform sampler2D uNz;\nfloat nn(vec2 p){vec2 i=floor(p),f=p-i;f=f*f*(3.0-2.0*f);return textureLod(uNz,(i+f+0.5)*0.00390625,0.0).r;}\n' : 'float nn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(hh(i),hh(i+vec2(1,0)),f.x),mix(hh(i+vec2(0,1)),hh(i+vec2(1,1)),f.x),f.y);}\n');
     // adds world position, world normal and the shared weather uniforms to a standard material
     const TNF = 'vec3 TN(vec2 p,float l){return vec3(0.5,0.5,0.9);}\n';
-    const TEXF = G.renderer.capabilities.isWebGL2 ? 'precision highp sampler2DArray; uniform sampler2DArray uTx, uTn; uniform vec3 uMean[10];\nvec3 TX(vec2 p,float l){return texture(uTx,vec3(p,l)).rgb;}\n' + 'vec3 TN(vec2 p,float l){return texture(uTn,vec3(p,l)).rgb;}\n' : 'uniform vec3 uMean[10];\nvec3 TX(vec2 p,float l){return vec3(0.2);}\n' + TNF;
+    const TEXF = G.soft ? 'uniform vec3 uMean[10];\nvec3 TX(vec2 p,float l){return uMean[int(l)];}\n' + TNF : G.renderer.capabilities.isWebGL2 ? 'precision highp sampler2DArray; uniform sampler2DArray uTx, uTn; uniform vec3 uMean[10];\nvec3 TX(vec2 p,float l){return texture(uTx,vec3(p,l)).rgb;}\n' + 'vec3 TN(vec2 p,float l){return texture(uTn,vec3(p,l)).rgb;}\n' : 'uniform vec3 uMean[10];\nvec3 TX(vec2 p,float l){return vec3(0.2);}\n' + TNF;
     // what a window reflects: sky above a made-up row of buildings
     const CITY = 'uniform vec3 uHor, uTop;\nvec3 cityRef(vec3 r, vec2 at){ float az = atan(r.z,r.x)*6.0, i = floor(az); vec2 bk = floor(at/40.0); float h = 0.10+0.42*hh(vec2(i,bk.x+bk.y*7.0)); vec3 sky = mix(uHor,uTop,sqrt(clamp(r.y,0.0,1.0))); vec3 bl = uHor*(0.14+0.2*hh(vec2(i,9.0)))*(0.7+0.5*step(0.45,fract(az*9.0))*step(0.4,fract(r.y*34.0))); return mix(bl,sky,smoothstep(h-0.012,h+0.012,r.y)); }\n';
-    const worldMat = G.worldMat = function (mat, frag, vert) {
+    const worldMat = G.worldMat = function (mat, frag, vert, plain) {
+      if (G.soft && plain) frag = plain; // few dots and no graphics chip: just the colours
       const sf = frag.includes('vT');
       mat.onBeforeCompile = sh => {
         Object.assign(sh.uniforms, W.u);
@@ -234,11 +235,16 @@
           float ck = smoothstep(0.028,0.0,abs(nn(vec2(u,wy)*0.8+seed*9.0)+0.18*nn(vec2(u,wy)*4.5)-0.59))*smoothstep(0.08,0.4,dmg); col *= 1.0-0.85*ck; col *= 1.0-0.6*dmg*smoothstep(0.35,0.8,nn(vec2(u*0.5,wy*0.25)+seed*5.0)); }
         diffuseColor.rgb = col; roughnessFactor = mix(rough, rough*0.6, uWet*(1.0-ho));
         normal = normalize(normal + (viewMatrix*vec4(T*nb.x+vec3(0,1,0)*nb.y,0.0)).xyz);
-      } else { diffuseColor.rgb *= 0.7; if(vWN.y < 0.0 && vWP.y < 5.0 && vWP.y > 3.0){ diffuseColor.rgb = vec3(0.62,0.6,0.56); totalEmissiveRadiance += vec3(0.62,0.55,0.44)*(0.16+0.45*uNight); } }`);
+      } else { diffuseColor.rgb *= 0.7; if(vWN.y < 0.0 && vWP.y < 5.0 && vWP.y > 3.0){ diffuseColor.rgb = vec3(0.62,0.6,0.56); totalEmissiveRadiance += vec3(0.62,0.55,0.44)*(0.16+0.45*uNight); } }`, '', `
+      vec3 an = abs(vWN);
+      if(an.y < 0.5){ float wy = vWP.y-vT.w, u = an.x > 0.5 ? vWP.z : vWP.x; bool gt = vT.x > 9.5 && wy > 4.0; vec2 cell = vec2(u/2.7,(wy-0.4)/3.6), f = fract(cell), id = floor(cell), lo = gt ? vec2(0.015,0.235) : vec2(0.2,0.3), hi = gt ? vec2(0.985,0.985) : vec2(0.8,0.84);
+        if(f.x > lo.x && f.x < hi.x && f.y > lo.y && f.y < hi.y && wy > 0.9){ if(id.y < 0.5) discard; float h = hh(id+floor(vWP.xz*0.013)*17.0); totalEmissiveRadiance += mix(uHor*(0.12+0.16*h), vec3(1.0,0.66,0.35)*step(0.5,h)*0.8, uNight); diffuseColor.rgb = vec3(0.02); }
+        else diffuseColor.rgb *= (gt ? 0.3 : 0.85)*(1.0-0.5*vT.z); }
+      else { diffuseColor.rgb *= 0.7; if(vWN.y < 0.0 && vWP.y < 5.0 && vWP.y > 3.0) totalEmissiveRadiance += vec3(0.2,0.18,0.15); }`);
     W.plainMat = worldMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85 }), `
       vec3 an = abs(vWN); vec2 q = an.y>0.5 ? vWP.xz : (an.x>0.5 ? vWP.zy : vWP.xy); q.y -= an.y>0.5 ? 0.0 : vT.w; float L = vT.x < 0.0 ? -1.0 : floor(mod(vT.x+0.5,20.0));
       if(L >= 0.0){ float sc = L > 8.5 ? 0.42 : L > 6.5 && L < 7.5 ? 0.3 : 0.36; diffuseColor.rgb *= TX(q*sc+vT.y*5.0,L)/uMean[int(L)]; vec3 tn = TN(q*sc+vT.y*5.0,L); roughnessFactor *= mix(0.7,1.0,tn.z); vec2 nb = tn.xy*2.0-1.0; vec3 T = an.x>0.5 ? vec3(0,0,1) : vec3(1,0,0), B = an.y>0.5 ? vec3(0,0,-1) : vec3(0,1,0); normal = normalize(normal+(viewMatrix*vec4((T*nb.x+B*nb.y)*0.9,0.0)).xyz); }
-      float g = nn(q*0.7)*0.6+nn(q*3.0)*0.4; diffuseColor.rgb *= (0.72+0.5*g)*(1.0-0.55*vT.z*g); roughnessFactor = mix(roughnessFactor, 0.35, uWet*step(0.5,vWN.y)*step(5.0,vWP.y)); if(vT.x > 19.0 && uWet >= 0.0) totalEmissiveRadiance += diffuseColor.rgb*vec3(1.0,0.86,0.68)*(0.30+0.62*uNight); ` + SNOW.replace('*uSnow;', '*uSnow*(vT.x > 19.0 ? 0.0 : 1.0);'));
+      float g = nn(q*0.7)*0.6+nn(q*3.0)*0.4; diffuseColor.rgb *= (0.72+0.5*g)*(1.0-0.55*vT.z*g); roughnessFactor = mix(roughnessFactor, 0.35, uWet*step(0.5,vWN.y)*step(5.0,vWP.y)); if(vT.x > 19.0 && uWet >= 0.0) totalEmissiveRadiance += diffuseColor.rgb*vec3(1.0,0.86,0.68)*(0.30+0.62*uNight); ` + SNOW.replace('*uSnow;', '*uSnow*(vT.x > 19.0 ? 0.0 : 1.0);'), '', 'diffuseColor.rgb *= 0.95-0.4*vT.z; if(vT.x > 19.0) totalEmissiveRadiance += diffuseColor.rgb*vec3(1.0,0.86,0.68)*(0.30+0.62*uNight); else diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.82,0.86,0.92), step(0.5,vWN.y)*uSnow*0.9);');
     W.trunkMat = worldMat(new THREE.MeshStandardMaterial({ color: 0x6b5a48, roughness: 1 }), 'vec2 q = vec2(atan(vWN.z,vWN.x)*0.32, vWP.y*0.5); diffuseColor.rgb *= TX(q,8.0)/uMean[8]; vec2 nb = TN(q,8.0).xy*2.0-1.0; normal = normalize(normal+(viewMatrix*vec4(cross(vec3(0,1,0),vWN)*nb.x*1.4+vec3(0,1,0)*nb.y,0.0)).xyz); diffuseColor.rgb *= 0.55+0.45*smoothstep(0.0,0.8,vWP.y);');
     W.glassMat = new THREE.MeshStandardMaterial({ color: 0x9fb4b8, roughness: 0.03, metalness: 0.1, transparent: true, opacity: 0.17, depthWrite: false });
     W.grassMat = worldMat(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, side: THREE.DoubleSide, map: bladeTex(), alphaTest: 0.4 }), 'normal = normalize((viewMatrix*vec4(0.0,1.0,0.0,0.0)).xyz); diffuseColor.rgb *= (0.45+0.75*clamp(vWP.y*2.4,0.0,1.0))*(0.7+0.6*nn(vWP.xz*0.6)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8,0.85,0.9), uSnow*0.75);',
@@ -285,7 +291,10 @@
       if(pud > 0.05 && near > 0.0){ vec2 rp = q*2.2; vec2 ri = floor(rp), rf = fract(rp)-0.5; float ph = fract(uTime*1.3+hh(ri)); float rd = length(rf); float wv = sin((rd-ph*0.5)*46.0)*smoothstep(0.09,0.0,abs(rd-ph*0.5))*(1.0-ph)*uRain; normal = normalize(normal + (viewMatrix*vec4(rf.x/(rd+0.01)*wv,0.0,rf.y/(rd+0.01)*wv,0.0)).xyz*0.18*pud); }
       float sn = uSnow*smoothstep(0.15,0.5,0.55+big-0.35*road*step(abs(abs(min(b.x,b.y)-5.5)-1.6),0.35)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.80,0.84,0.90)*(0.9+0.1*as.g), sn*0.93); roughnessFactor = mix(roughnessFactor,0.85,sn);
       float inC = step(abs(q.x),uHalf)*step(abs(q.y),uHalf); float ld = length(b-10.9); // pools of street light
-      totalEmissiveRadiance += diffuseColor.rgb*vec3(1.0,0.66,0.34)*uNight*inC*(2.2*exp(-ld*ld*0.035)+0.14);`);
+      totalEmissiveRadiance += diffuseColor.rgb*vec3(1.0,0.66,0.34)*uNight*inC*(2.2*exp(-ld*ld*0.035)+0.14);`, '', `
+      vec2 b = mod(vWP.xz,40.0); float road = 1.0-step(10.0,b.x)*step(10.0,b.y); vec3 mk = diffuseColor.rgb;
+      vec3 col = mix(vec3(0.27,0.26,0.24), vec3(0.14,0.137,0.13), road); col = mix(col, vec3(0.46), road*mk.r*0.8); col = mix(col, vec3(0.48,0.3,0.05), road*mk.g*0.8);
+      diffuseColor.rgb = mix(col*(1.0-uWet*0.4), vec3(0.80,0.84,0.90), uSnow*0.85); float ld = length(b-10.9); totalEmissiveRadiance += diffuseColor.rgb*vec3(1.0,0.66,0.34)*uNight*(2.2*exp(-ld*ld*0.035)+0.14);`);
     W.waterMat = worldMat(new THREE.MeshStandardMaterial({ color: 0x1a5063, roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.86 }), `
       vec2 q = vWP.xz; float t = uTime; vec2 n = vec2(nn(q*0.7+t*0.6)-nn(q*0.7+vec2(0.4,0.0)+t*0.6), nn(q*0.7+t*0.6)-nn(q*0.7+vec2(0.0,0.4)+t*0.6))*0.7+vec2(nn(q*2.6-t*1.1)-0.5, nn(q*2.6+7.0-t*1.1)-0.5)*0.16;
       normal = normalize(normal + (viewMatrix*vec4(n.x,0.0,n.y,0.0)).xyz); diffuseColor.rgb *= 0.8+0.5*nn(q*0.3);`);
@@ -297,7 +306,7 @@
   function loadTex() {
     const T = window.WCE_TEX || [], N = 10, u = W.u, FALL = [[0.43, 0.19, 0.1], [0.155, 0.1, 0.08], [0.4, 0.28, 0.17], [0.27, 0.24, 0.16], [0.21, 0.17, 0.1], [0.11, 0.11, 0.1], [0.22, 0.18, 0.14], [0.32, 0.24, 0.11], [0.13, 0.1, 0.06], [0.25, 0.1, 0.03]];
     for (let i = 0; i < N; i++) u.uMean.value.push(new V(...(G.renderer.capabilities.isWebGL2 ? T[i] ? T[i].m : FALL[i] : [0.2, 0.2, 0.2])));
-    if (!G.renderer.capabilities.isWebGL2) return;
+    if (!G.renderer.capabilities.isWebGL2 || G.soft) return;
     const s8 = v => Math.round(255 * (v < 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055));
     const mk = (d, s, srgb) => { const t = new THREE.DataArrayTexture(d, s, s, N); t.format = THREE.RGBAFormat; t.type = THREE.UnsignedByteType; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = Math.min(G.quality > 0 ? 4 : 2, G.renderer.capabilities.getMaxAnisotropy()); if (srgb) t.encoding = THREE.sRGBEncoding; t.needsUpdate = true; return t; };
     const d0 = new Uint8Array(N * 4), d1 = new Uint8Array(N * 4); for (let i = 0; i < N; i++) { const m = u.uMean.value[i]; d0.set([s8(m.x), s8(m.y), s8(m.z), 255], i * 4); d1.set([128, 128, 220, 255], i * 4); }
@@ -487,7 +496,7 @@
         slot[i] = -1; if (M[o + 5] === 0 && M[o] === 0) continue;
         const cx = Math.floor(M[o + 12] / CS) + CN / 2, cz = Math.floor(M[o + 14] / CS) + CN / 2; if (cx < 0 || cz < 0 || cx >= CN || cz >= CN) continue;
         const k = cz * CN + cx, r = rank[k]; if (r < 0) continue;
-        const d = dist[k]; if (d > w.far || (w.small && d > 110 && Math.abs(M[o]) + Math.abs(M[o + 2]) < 5 && Math.abs(M[o + 8]) + Math.abs(M[o + 10]) < 5 && M[o + 5] < 5)) continue;
+        const d = dist[k]; if (d > w.far || (G.soft && d > 45 && w.b !== W.facade && M[o + 5] < 5) || (w.small && d > 110 && Math.abs(M[o]) + Math.abs(M[o + 2]) < 5 && Math.abs(M[o + 8]) + Math.abs(M[o + 10]) < 5 && M[o + 5] < 5)) continue;
         slot[i] = r; start[r + 1]++;
       }
       for (let r = 0; r < order.length; r++) start[r + 1] += start[r];

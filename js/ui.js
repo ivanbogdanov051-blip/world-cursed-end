@@ -8,18 +8,18 @@
 
   U.init = function () {
     let name = '', col = '';
-    try { name = localStorage.getItem('wce_name') || ''; col = localStorage.getItem('wce_color') || ''; } catch (e) { }
+    name = G.store.get('wce_name') || ''; col = G.store.get('wce_color') || '';
     if (!/^#[0-9a-f]{6}$/.test(col)) col = hex(SHIRTS[0]);
-    $('nm').value = name;
+    $('nm').value = name; if (G.arena) $('nm').placeholder = G.arena.alias;
     const cols = $('cols'), pk = $('colpick');
     cols.insertAdjacentHTML('afterbegin', SHIRTS.map((c, i) => `<b data-c="${hex(c)}" style="background:${hex(c)}" title="Colour ${i + 1}"></b>`).join(''));
-    const setCol = h => { U.col = parseInt(h.slice(1), 16); pk.value = h; let hit = false; cols.querySelectorAll('b').forEach(x => { const on = x.dataset.c === h; hit = hit || on; x.classList.toggle('on', on); }); pk.classList.toggle('on', !hit); document.querySelectorAll('#preview i').forEach(x => x.style.backgroundColor = h); try { localStorage.setItem('wce_color', h); } catch (er) { } };
+    const setCol = h => { U.col = parseInt(h.slice(1), 16); pk.value = h; let hit = false; cols.querySelectorAll('b').forEach(x => { const on = x.dataset.c === h; hit = hit || on; x.classList.toggle('on', on); }); pk.classList.toggle('on', !hit); document.querySelectorAll('#preview i').forEach(x => x.style.backgroundColor = h); G.store.set('wce_color', h); };
     cols.addEventListener('click', e => { const b = e.target.closest('b'); if (b) setCol(b.dataset.c); });
     pk.addEventListener('input', () => setCol(pk.value.toLowerCase()));
     setCol(col);
-    $('bq').textContent = 'Graphics: ' + (G.quality > 0 ? 'High' : 'Low (faster)');
-    $('bq').onclick = () => { try { localStorage.setItem('wce_q', G.quality > 0 ? '0' : '1'); } catch (e) { } location.reload(); };
-    const go = mode => { G.initAudio(); const n = ($('nm').value || 'Survivor').trim().slice(0, 16) || 'Survivor'; try { localStorage.setItem('wce_name', n); } catch (e) { } G.game.start(mode, n, U.col); };
+    const gfx = q => 'Graphics: ' + (q ? 'High' : 'Low (faster)'); let q = G.quality > 0; $('bq').textContent = gfx(q);
+    $('bq').onclick = () => { q = !q; G.store.set('wce_q', q ? '1' : '0'); if (!G.arena) return location.reload(); $('bq').textContent = gfx(q) + (q === G.quality > 0 ? '' : ', next time you open the game'); };
+    const go = mode => { G.initAudio(); const t = $('nm').value.trim().slice(0, 16), n = t ? G.safe.name(t) : G.arena ? G.arena.alias : 'Survivor'; G.store.set('wce_name', n); G.game.start(mode, n, U.col); };
     $('bsolo').onclick = () => go('solo');
     $('bplay').onclick = () => go('all');
     // panels
